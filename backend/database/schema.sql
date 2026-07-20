@@ -1,0 +1,104 @@
+-- ============================================================
+-- 企业价值投资分析台 · 数据层 Schema
+-- 核心原则：统一事实表（current_facts）是唯一权威数据源，
+--          所有智能体读取同一份带时间戳的快照，杜绝数据打架。
+-- ============================================================
+
+PRAGMA foreign_keys = ON;
+
+-- ── 公司主表 ──────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS companies (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticker          TEXT NOT NULL UNIQUE,           -- yfinance 代码（IBM / TSM / 0700.HK）
+    name            TEXT NOT NULL,                  -- 中文名
+    name_en         TEXT,                           -- 英文名
+    market          TEXT,                           -- 市场 NYSE/NASDAQ/HKEX/KRX
+    currency        TEXT DEFAULT 'USD',             -- 交易货币
+    sector          TEXT,                           -- 行业
+    group_name      TEXT,                           -- 用户分组（七姐妹/半导体/中概股…）
+    tracking_level  TEXT DEFAULT 'watch',           -- watch/coverage/holding/exited
+    is_holding      INTEGER DEFAULT 0,              -- 是否持仓
+    position_pct    REAL,                           -- 仓位比例
+    cost_price      REAL,                           -- 成本价
+    buy_date        TEXT,                           -- 买入日期
+    thesis_summary  TEXT,                           -- 投资论点摘要
+    report_path     TEXT,                           -- 最新 V3.0 报告路径
+    created_at      TEXT DEFAULT (datetime('now','localtime')),
+    updated_at      TEXT DEFAULT (datetime('now','localtime'))
+);
+
+-- ── 统一事实表：每家公司的最新权威快照（核心）──────────
+-- 所有智能体读这里。snapshot_at 标明"数据截至何时"，解决一致性问题。
+CREATE TABLE IF NOT EXISTS current_facts (
+    company_id      INTEGER PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+    -- 价格事实
+    price           REAL,                           -- 最新收盘价
+    price_date      TEXT,                           -- 价格所属日期
+    currency        TEXT,                           -- 价格货币
+    market_cap      REAL,                           -- 市值
+    -- 估值指标
+    pe_ttm          REAL,
+    pb              REAL,
+    ps_ttm          REAL,
+    ev_ebitda       REAL,
+    dividend_yield  REAL,
+    -- 财务事实（最新季度）
+    latest_quarter  TEXT,                           -- 如 2026Q2
+    revenue         REAL,                           -- 营收
+    revenue_yoy     REAL,                           -- 营收同比 %
+    gross_margin    REAL,                           -- 毛利率 %
+    operating_margin REAL,                          -- 营业利润率 %
+    net_margin      REAL,                           -- 净利率 %
+    fcf             REAL,                           -- 自由现金流
+    roe             REAL,                           -- 净资产收益率 %
+    roic            REAL,                           -- 投入资本回报率 %
+    -- 元数据（一致性的关键）
+    snapshot_at     TEXT DEFAULT (datetime('now','localtime')),  -- 数据快照时间戳
+    source          TEXT DEFAULT 'yfinance',
+    raw_json        TEXT                            -- 原始数据备份（可追溯）
+);
+
+-- ── 历史价格（日级）──────────────────────────────────
+CREATE TABLE IF NOT EXISTS price_history (
+    company_id  INTEGER REFERENCES companies(id) ON DELETE CASCADE,
+    date        TEXT NOT NULL,
+    open        REAL, high REAL, low REAL, close REAL,
+    volume      INTEGER,
+    PRIMARY KEY (company_id, date)
+);
+
+-- ── 历史财务（季度）──────────────────────────────────
+CREATE TABLE IF NOT EXISTS financial_history (
+    company_id  INTEGER REFERENCES companies(id) ON DELETE CASCADE,
+    period      TEXT NOT NULL,                      -- 2026Q2
+    revenue         REAL,
+    gross_profit    REAL,
+    operating_income REAL,
+    net_income      REAL,
+    fcf             REAL,
+    total_assets    REAL,
+    total_debt      REAL,
+    cash            REAL,
+    gross_margin    REAL,
+    operating_margin REAL,
+    net_margin      REAL,
+    roe             REAL,
+    roic            REAL,
+    report_date     TEXT,
+    PRIMARY KEY (company_id, period)
+);
+
+-- ── 数据拉取日志（追踪每次刷新，便于排查）──────────────
+CREATE TABLE IF NOT EXISTS fetch_log (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id  INTEGER REFERENCES companies(id) ON DELETE CASCADE,
+    fetched_at  TEXT DEFAULT (datetime('now','localtime')),
+    data_type   TEXT,                               -- price/financial/full
+    status      TEXT,                               -- success/error
+    message     TEXT
+);
+
+-- ── 常用索引 ─────────────────────────────────────────
+CREATE INDEX IF NOT EXISTS idx_price_hist_co ON price_history(company_id, date);
+CREATE INDEX IF NOT EXISTS idx_fin_hist_co   ON financial_history(company_id, period);
+CREATE INDEX IF NOT EXISTS idx_companies_grp ON companies(group_name);
