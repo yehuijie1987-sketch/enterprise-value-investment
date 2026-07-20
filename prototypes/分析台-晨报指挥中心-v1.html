@@ -379,13 +379,15 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 .cc.u{color:var(--up)} .cc.d{color:var(--down)}
 .board-grid{display:grid;grid-template-columns:300px 1fr;gap:16px;align-items:start}
 .board-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.charts-2col{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:960px){.charts-2col{grid-template-columns:1fr}}
 .chart-card{padding:0}
-.chart-hd{display:flex;align-items:baseline;justify-content:space-between;padding:15px 18px 4px}
+.chart-hd{display:flex;align-items:baseline;justify-content:space-between;padding:12px 18px 2px}
 .chart-title{font-family:var(--serif);font-weight:700;font-size:15px}
 .chart-sub{font-family:var(--mono);font-size:10px;color:var(--faint);letter-spacing:.06em}
-.chart-body{padding:6px 12px 8px}
+.chart-body{padding:2px 12px 4px}
 .chart-body svg{width:100%;height:auto;display:block;overflow:visible}
-.insight{
+.insight{font-size:11.5px;
   margin:4px 18px 16px;padding:11px 14px;border-radius:9px;font-size:12px;line-height:1.7;color:var(--dim);
   background:color-mix(in srgb,var(--ic,var(--financial)) 7%,transparent);
   border-left:3px solid var(--ic,var(--financial));
@@ -429,6 +431,97 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 .heat-table .worst{color:var(--up);font-weight:600}
 .legend{display:flex;gap:16px;font-size:10px;color:var(--faint);padding:10px 16px;font-family:var(--mono)}
 @media(max-width:1080px){.board-grid{grid-template-columns:1fr}}
+
+/* ══ TRANSMIT VIEW (产业传导) ══ */
+.transmit{display:none;position:relative;z-index:5;padding:16px 24px 30px}
+.transmit.on{display:block}
+.transmit-grid{display:grid;grid-template-columns:1fr 322px;gap:16px;align-items:start}
+.chain{display:flex;flex-direction:column;max-width:680px}
+.chain-node{
+  border:1px solid var(--line);border-radius:11px;padding:13px 16px;position:relative;
+  background:var(--panel);transition:all .25s;border-left:3px solid var(--nc,var(--dim));
+  animation:rise .5s cubic-bezier(.22,1,.36,1) both;
+}
+.chain-node:hover{transform:translateX(4px);border-color:var(--line-strong)}
+.chain-node.is-company{
+  border:1px solid rgba(212,168,83,.5);border-left:3px solid var(--gold);
+  background:linear-gradient(135deg,rgba(212,168,83,.09),rgba(212,168,83,.02));
+  box-shadow:0 0 26px rgba(212,168,83,.12);
+}
+.cn-head{display:flex;align-items:center;gap:10px}
+.cn-name{font-family:var(--serif);font-weight:700;font-size:14.5px;letter-spacing:.01em}
+.cn-status{margin-left:auto;font-size:10px;font-family:var(--mono);font-weight:700;padding:2.5px 10px;border-radius:10px;flex-shrink:0}
+.st-strong{color:var(--up);background:rgba(244,63,94,.11)}
+.st-expand{color:var(--up);background:rgba(244,63,94,.08)}
+.st-recover{color:var(--financial);background:rgba(251,191,36,.09)}
+.st-flat{color:var(--dim);background:rgba(148,163,184,.08)}
+.st-weak{color:var(--down);background:rgba(52,211,153,.09)}
+.cn-data{font-size:11.5px;color:var(--dim);margin-top:7px;line-height:1.65}
+.cn-data b{color:var(--text);font-family:var(--mono)}
+.cn-here{position:absolute;top:-9px;right:14px;font-size:9.5px;font-family:var(--mono);font-weight:700;color:#0a0d12;background:var(--gold);padding:2.5px 10px;border-radius:8px;letter-spacing:.05em;box-shadow:0 2px 8px rgba(212,168,83,.4)}
+.chain-link{position:relative;height:44px;display:flex;align-items:center;justify-content:center}
+.cl-line{position:absolute;left:50%;top:2px;bottom:2px;width:2px;transform:translateX(-50%);background:linear-gradient(to bottom,var(--line-strong),rgba(212,168,83,.5),var(--line-strong));border-radius:2px;overflow:hidden}
+.cl-line::after{content:'';position:absolute;left:50%;top:-8px;width:6px;height:6px;border-radius:50%;transform:translateX(-50%);background:var(--gold);box-shadow:0 0 9px var(--gold);animation:flow 2s linear infinite}
+@keyframes flow{to{top:104%}}
+.cl-label{position:relative;z-index:2;font-size:10px;font-family:var(--mono);color:var(--dim);background:var(--bg2);border:1px solid var(--line-strong);border-radius:11px;padding:3px 12px}
+.cl-label b{color:var(--gold)}
+/* insight cards */
+.tx-kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:12px}
+.tx-k{color:var(--faint);flex-shrink:0}
+.tx-v{font-weight:600;text-align:right}
+.tx-sub{font-size:11px;color:var(--dim);margin-top:9px;line-height:1.65;padding-top:9px;border-top:1px solid var(--line)}
+.tx-ind{display:flex;gap:9px;align-items:baseline;font-size:11.5px;color:var(--dim);padding:5px 0;line-height:1.5}
+.tx-ind-tag{font-size:9px;font-family:var(--mono);font-weight:700;color:var(--tc);border:1px solid color-mix(in srgb,var(--tc) 42%,transparent);border-radius:5px;padding:1.5px 7px;flex-shrink:0}
+.tx-val{padding:8px 0;border-bottom:1px solid var(--line)}
+.tx-val:last-child{border-bottom:none}
+.tx-val-t{font-size:11.5px;font-weight:600;line-height:1.5}
+.tx-val-s{font-size:10.5px;font-family:var(--mono);margin-top:3px}
+.v-beat{color:var(--down)} .v-pending{color:var(--financial)}
+.tx-note{font-size:12px;color:var(--dim);line-height:1.85}
+.tx-note b{color:var(--text)}
+@media(max-width:960px){.transmit-grid{grid-template-columns:1fr}}
+
+/* ══ COMMAND PALETTE (指令中心) ══ */
+.palette-overlay{position:fixed;inset:0;z-index:100;background:rgba(6,8,12,.62);backdrop-filter:blur(7px);display:none;align-items:flex-start;justify-content:center;padding-top:11vh}
+.palette-overlay.on{display:flex;animation:fadeIn .2s}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.palette{width:min(780px,93vw);background:var(--panel-solid);border:1px solid var(--line-strong);border-radius:16px;box-shadow:0 24px 80px rgba(0,0,0,.6);overflow:hidden;animation:popIn .25s cubic-bezier(.22,1,.36,1)}
+@keyframes popIn{from{opacity:0;transform:translateY(-14px) scale(.98)}to{opacity:1;transform:none}}
+.palette-input{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.palette-input input{flex:1;background:none;border:none;outline:none;color:var(--text);font-size:15px;font-family:var(--sans)}
+.palette-input input::placeholder{color:var(--faint)}
+.palette-body{display:grid;grid-template-columns:1fr 1.05fr;min-height:360px}
+.palette-list{border-right:1px solid var(--line);overflow-y:auto;max-height:440px;padding:8px}
+.p-cat{font-size:9.5px;font-weight:700;letter-spacing:.16em;color:var(--faint);padding:11px 12px 5px}
+.p-item{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:9px;cursor:pointer;transition:background .15s}
+.p-item:hover,.p-item.sel{background:rgba(255,255,255,.055)}
+.p-icon{width:31px;height:31px;border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:14px;background:rgba(212,168,83,.1);border:1px solid rgba(212,168,83,.26);color:var(--gold);font-family:var(--serif);font-weight:700}
+.p-label{font-size:13px;font-weight:600}
+.p-desc{font-size:10.5px;color:var(--faint);margin-top:1px;line-height:1.4}
+.palette-preview{padding:20px 22px;display:flex;flex-direction:column}
+.pp-title{font-family:var(--serif);font-size:16px;font-weight:700}
+.pp-sub{font-size:11px;color:var(--faint);margin:4px 0 16px;line-height:1.5}
+.pp-empty{color:var(--faint);font-size:12px;margin:auto;text-align:center;line-height:2}
+.pipe-step{display:flex;gap:12px;padding:8px 0;position:relative}
+.pipe-step:not(:last-child)::after{content:'';position:absolute;left:14px;top:36px;bottom:-3px;width:1px;background:var(--line-strong)}
+.pipe-av{width:29px;height:29px;border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-weight:900;font-size:13px;z-index:2;background:color-mix(in srgb,var(--pc) 15%,var(--panel-solid));border:1px solid color-mix(in srgb,var(--pc) 40%,transparent);color:var(--pc)}
+.pipe-num{font-family:var(--mono);font-size:8.5px;color:var(--faint);letter-spacing:.1em}
+.pipe-name{font-size:12.5px;font-weight:700}
+.pipe-task{font-size:10.5px;color:var(--dim);margin-top:1px}
+.pp-meta{margin-top:auto;padding-top:13px;border-top:1px solid var(--line);font-size:10.5px;color:var(--faint);display:flex;justify-content:space-between;gap:10px}
+.pp-meta .num{font-family:var(--mono);color:var(--dim)}
+.pp-confirm{margin-top:12px;padding:11px;border-radius:9px;background:linear-gradient(135deg,var(--gold),#a67c2e);color:#0a0d12;font-weight:700;font-size:13px;text-align:center;cursor:pointer;border:none;transition:all .2s;font-family:var(--sans)}
+.pp-confirm:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.lc-opt{display:flex;gap:11px;padding:12px 13px;border:1px solid var(--line);border-radius:10px;margin-bottom:10px;cursor:pointer;transition:all .2s}
+.lc-opt:hover,.lc-opt.sel{border-color:var(--gold);background:rgba(212,168,83,.06)}
+.lc-radio{width:16px;height:16px;border-radius:50%;border:2px solid var(--line-strong);flex-shrink:0;margin-top:2px;transition:all .2s}
+.lc-opt.sel .lc-radio{border-color:var(--gold);background:radial-gradient(circle,var(--gold) 38%,transparent 42%)}
+.lc-name{font-size:12.5px;font-weight:700}
+.lc-tag{font-family:var(--mono);font-size:9px;color:var(--gold);margin-left:6px;letter-spacing:.05em}
+.lc-desc{font-size:10.5px;color:var(--dim);margin-top:3px;line-height:1.55}
+.toast{position:fixed;bottom:32px;left:50%;transform:translateX(-50%) translateY(20px);z-index:200;background:var(--panel-solid);border:1px solid rgba(52,211,153,.42);border-radius:11px;padding:13px 24px;font-size:13px;font-weight:600;color:var(--down);box-shadow:0 12px 40px rgba(0,0,0,.5);opacity:0;transition:all .3s;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+@media(max-width:680px){.palette-body{grid-template-columns:1fr}.palette-preview{display:none}}
 </style>
 </head>
 <body>
@@ -448,7 +541,7 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
       <div class="brand-sub">VALUE · INTELLIGENCE · DESK</div>
     </div>
   </div>
-  <div class="cmd" onclick="this.querySelector('input').focus()">
+  <div class="cmd" onclick="openPalette()">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d4a853" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
     <input id="cmdInput" placeholder="问你的投资小组任何事… 例如「比亚迪现在值得建仓吗」">
     <span class="kbd">⌘K</span>
@@ -465,6 +558,7 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
   <button class="mode-tab on" data-mode="briefing">☀ 晨报</button>
   <button class="mode-tab" data-mode="meeting">◈ 会议模式</button>
   <button class="mode-tab" data-mode="board">▦ 指标看板</button>
+  <button class="mode-tab" data-mode="transmit">◭ 产业传导</button>
 </div>
 
 <!-- ═══ MAIN ═══ -->
@@ -683,6 +777,7 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
     </div>
     <!-- right: charts -->
     <div class="board-col">
+      <div class="charts-2col">
       <div class="panel chart-card">
         <div class="chart-hd"><span class="chart-title">营收与增速 · 近八季</span><span class="chart-sub">柱=营收 · 线=同比增速</span></div>
         <div class="chart-body" id="revChart"></div>
@@ -692,6 +787,7 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
         <div class="chart-hd"><span class="chart-title">利润率结构 · 近八季</span><span class="chart-sub">毛利率 / 营业利润率 / FCF率</span></div>
         <div class="chart-body" id="marginChart"></div>
         <div class="insight" id="marginInsight" style="--ic:var(--industry)"></div>
+      </div>
       </div>
       <div class="panel chart-card">
         <div class="chart-hd"><span class="chart-title">ROIC vs WACC · 价值创造检验</span><span class="chart-sub">ROIC &gt; WACC 才是好生意</span></div>
@@ -706,6 +802,54 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
     <div class="legend"><span><span style="color:var(--down)">■</span> 同业较优</span><span><span style="color:var(--up)">■</span> 同业较弱</span><span>数据为日级刷新 · 财报数据为最新季度</span></div>
   </div>
 </section>
+
+
+<!-- ═══ TRANSMIT VIEW (产业传导) ═══ -->
+<section class="transmit" id="transmitView">
+  <div class="chips" id="txChips"></div>
+  <div class="transmit-grid">
+    <div class="panel" style="padding:20px 22px">
+      <div class="panel-title" style="margin-bottom:6px"><span class="tick" style="background:var(--industry)"></span>产业链传导图 · <span id="txCompany" style="color:var(--industry)"></span></div>
+      <div style="font-size:11px;color:var(--faint);margin-bottom:18px">从终端需求到本公司，逐环传导 · 箭头方向=传导方向 · 行业研究员维护</div>
+      <div class="chain" id="chain"></div>
+    </div>
+    <div class="board-col">
+      <div class="panel" style="padding:16px 18px">
+        <div class="panel-title" style="margin-bottom:11px"><span class="tick" style="background:var(--risk)"></span>瓶颈定位</div>
+        <div id="txBottleneck"></div>
+      </div>
+      <div class="panel" style="padding:16px 18px">
+        <div class="panel-title" style="margin-bottom:11px"><span class="tick" style="background:var(--financial)"></span>景气指标分层</div>
+        <div id="txIndicators"></div>
+      </div>
+      <div class="panel" style="padding:16px 18px">
+        <div class="panel-title" style="margin-bottom:11px"><span class="tick" style="background:var(--valuation)"></span>传导论点验证</div>
+        <div id="txValidations"></div>
+      </div>
+      <div class="panel" style="padding:16px 18px">
+        <div class="panel-title" style="margin-bottom:11px"><span class="tick" style="background:var(--industry)"></span>行业研究员判断</div>
+        <div id="txNote" class="tx-note"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ═══ COMMAND PALETTE ═══ -->
+<div class="palette-overlay" id="palette">
+  <div class="palette">
+    <div class="palette-input">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#d4a853" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input id="paletteInput" placeholder="输入指令… 例如「深度覆盖比亚迪」「比亚迪值得建仓吗」" autocomplete="off">
+      <span class="kbd">ESC</span>
+    </div>
+    <div class="palette-body">
+      <div class="palette-list" id="paletteList"></div>
+      <div class="palette-preview" id="palettePreview"><div class="pp-empty">← 选择一个指令<br>这里会预览智能体小组的执行方案</div></div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
 
 <script>
 /* ── data ── */
@@ -823,19 +967,26 @@ function renderHoldings(){
 }
 
 /* ── mode tabs ── */
+const VIEWS={
+  briefing:{main:true,radar:true,board:false,transmit:false,meeting:false},
+  meeting:{main:true,radar:true,board:false,transmit:false,meeting:true},
+  board:{main:false,radar:false,board:true,transmit:false,meeting:false},
+  transmit:{main:false,radar:false,board:false,transmit:true,meeting:false},
+};
+function switchMode(m){
+  document.querySelectorAll('.mode-tab').forEach(t=>t.classList.toggle('on', t.dataset.mode===m));
+  const v=VIEWS[m];
+  document.getElementById('mainGrid').style.display=v.main?'grid':'none';
+  document.getElementById('radarWrap').style.display=v.radar?'block':'none';
+  document.getElementById('boardView').classList.toggle('on',v.board);
+  document.getElementById('transmitView').classList.toggle('on',v.transmit);
+  document.getElementById('briefingView').classList.toggle('off', m==='meeting');
+  document.getElementById('meetingView').classList.toggle('on',v.meeting);
+  if(v.board) initBoard();
+  if(v.transmit) initTransmit();
+}
 document.querySelectorAll('.mode-tab').forEach(tab=>{
-  tab.addEventListener('click',()=>{
-    document.querySelectorAll('.mode-tab').forEach(t=>t.classList.remove('on'));
-    tab.classList.add('on');
-    const m=tab.dataset.mode;
-    const board=m==='board';
-    document.getElementById('mainGrid').style.display=board?'none':'grid';
-    document.getElementById('radarWrap').style.display=board?'none':'block';
-    document.getElementById('boardView').classList.toggle('on',board);
-    document.getElementById('briefingView').classList.toggle('off', m==='meeting');
-    document.getElementById('meetingView').classList.toggle('on', m==='meeting');
-    if(board) initBoard();
-  });
+  tab.addEventListener('click',()=>switchMode(tab.dataset.mode));
 });
 
 /* ── live number tick ── */
@@ -855,14 +1006,10 @@ document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
 
 /* ── command bar ⌘K ── */
 document.addEventListener('keydown',e=>{
-  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.getElementById('cmdInput').focus();}
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPalette();}
+  if(e.key==='Escape'){closePalette();}
 });
-document.getElementById('cmdInput').addEventListener('keydown',e=>{
-  if(e.key==='Enter'&&e.target.value.trim()){
-    alert('已发起会议议题：「'+e.target.value.trim()+'」\n四位智能体正在并行研究…\n（原型 v2 将接入真实编排）');
-    e.target.value='';
-  }
-});
+document.getElementById('cmdInput').addEventListener('focus',()=>{document.getElementById('cmdInput').blur();openPalette();});
 
 
 /* ══ BOARD DATA ══ */
@@ -903,7 +1050,7 @@ let curBoard='IBM';
 /* ── chart helpers ── */
 function axisTxt(x,y,t,anchor,color){return `<text x="${x}" y="${y}" text-anchor="${anchor||'middle'}" font-size="9.5" fill="${color||'#565e73'}" font-family="IBM Plex Mono">${t}</text>`;}
 function revChart(d){
-  const W=640,H=235,pl=40,pr=46,pt=18,pb=28,iw=W-pl-pr,ih=H-pt-pb;
+  const W=560,H=170,pl=40,pr=46,pt=16,pb=24,iw=W-pl-pr,ih=H-pt-pb;
   const maxR=Math.max(...d.rev)*1.18,gMax=Math.max(...d.growth)*1.25,gMin=0;
   const step=iw/d.qs.length,bw=step*0.5;let bars='',gl='',pts=[];
   d.rev.forEach((v,i)=>{const x=pl+(i+.5)*step,h=(v/maxR)*ih;
@@ -919,7 +1066,7 @@ function revChart(d){
   return `<svg viewBox="0 0 ${W} ${H}">${grid}${bars}${gl}</svg>`;
 }
 function marginChart(d){
-  const W=640,H=235,pl=40,pr=16,pt=18,pb=28,iw=W-pl-pr,ih=H-pt-pb;
+  const W=560,H=170,pl=40,pr=16,pt=20,pb=24,iw=W-pl-pr,ih=H-pt-pb;
   const series=[{k:'gm',c:'#2dd4bf',n:'毛利率'},{k:'om',c:'#60a5fa',n:'营业利润率'},{k:'fm',c:'#d4a853',n:'FCF率'}];
   const all=[].concat(...series.map(s=>d[s.k]));const vMax=Math.max(...all)*1.12,vMin=Math.min(...all)*0.8;
   let grid='',lines='',legend='';
@@ -932,13 +1079,13 @@ function marginChart(d){
   return `<svg viewBox="0 0 ${W} ${H}">${grid}${lines}${legend}</svg>`;
 }
 function roicChart(d){
-  const W=640,H=215,pl=40,pr=16,pt=18,pb=28,iw=W-pl-pr,ih=H-pt-pb;
+  const W=1060,H=152,pl=40,pr=16,pt=16,pb=24,iw=W-pl-pr,ih=H-pt-pb;
   const vMax=Math.max(...d.roic,d.wacc)*1.2;
   const waccY=pt+ih-(d.wacc/vMax)*ih;
   let grid='',bars='';
   for(let g=0;g<=3;g++){const y=pt+ih-(g/3)*ih;grid+=`<line x1="${pl}" y1="${y}" x2="${W-pr}" y2="${y}" stroke="rgba(148,163,184,.08)"/>`;grid+=axisTxt(pl-6,y+3,(vMax*g/3).toFixed(0)+'%','end');}
   d.roic.forEach((v,i)=>{const x=pl+(i+.5)*(iw/d.qs.length),h=(v/vMax)*ih,ok=v>d.wacc;
-    bars+=`<rect x="${(x-14).toFixed(1)}" y="${(pt+ih-h).toFixed(1)}" width="28" height="${h.toFixed(1)}" rx="3" fill="${ok?'#34d399':'#f43f5e'}" opacity="${(0.35+0.65*i/(d.roic.length-1)).toFixed(2)}"/>`;
+    bars+=`<rect x="${(x-20).toFixed(1)}" y="${(pt+ih-h).toFixed(1)}" width="40" height="${h.toFixed(1)}" rx="3" fill="${ok?'#34d399':'#f43f5e'}" opacity="${(0.35+0.65*i/(d.roic.length-1)).toFixed(2)}"/>`;
     bars+=axisTxt(x,pt+ih-h-6,v+'%','middle',ok?'#34d399':'#f43f5e');
     bars+=axisTxt(x,H-8,d.qs[i]);});
   bars+=`<line x1="${pl}" y1="${waccY}" x2="${W-pr}" y2="${waccY}" stroke="#fb923c" stroke-width="1.6" stroke-dasharray="6 4"/>`;
@@ -1065,6 +1212,177 @@ function renderCatalysts(){
     </div>`;
   }).join('');
 }
+
+
+/* ══ TRANSMIT DATA & RENDER ══ */
+const TRANSMIT={
+ ASML:{cn:'阿斯麦',chain:[
+   {name:'AI 算力需求',status:'strong',statusTxt:'▲ 强劲',lc:'var(--up)',data:'Hyperscaler Capex 同比 <b>+58%</b> · Meta/Google/MSFT 二轮上修指引'},
+   {link:'需求拉动 · <b>即时</b>'},
+   {name:'晶圆代工扩产',status:'expand',statusTxt:'▲ 扩张',lc:'var(--up)',data:'台积电 2026 capex <b>$420亿</b> · 三星/英特尔跟进先进制程投资'},
+   {link:'资本开支 → 设备采购 · <b>时滞 2-3 季</b>'},
+   {name:'半导体设备采购 (WFE)',status:'recover',statusTxt:'▲ 复苏',lc:'var(--financial)',data:'WFE 同比转 <b>+18%</b> · EUV / High-NA 需求结构性上行'},
+   {link:'设备订单 → 收入确认 · <b>时滞 1-2 季</b>'},
+   {name:'ASML',status:'recover',statusTxt:'▲ 复苏确认',lc:'var(--gold)',company:true,data:'订单积压 <b>€380亿</b> · 6 月营收创历史新高'},
+  ],
+  bottleneck:{where:'EUV 光刻机产能 + CoWoS 封装',when:'2H26 逐步缓解',note:'先进制程扩产受限于 EUV 交付节奏，ASML 是整条链最紧的咽喉环节。'},
+  indicators:{leading:'设备订单积压、晶圆厂 capex 指引',sync:'月度营收、设备出货 Billings',lagging:'毛利率、ASP、库存周期'},
+  validations:[
+   {thesis:'AI 需求 → Hyperscaler Capex 上修',status:'beat',txt:'✅ 验证中 · 三大云厂二轮上修'},
+   {thesis:'Capex → 晶圆厂设备采购',status:'beat',txt:'✅ 验证中 · TSMC capex 创新高'},
+   {thesis:'设备采购 → ASML 订单/收入',status:'pending',txt:'⏳ 待验证 · 看 Q2 新增订单'},
+  ],
+  note:'ASML 处于传导链<b>最确定、议价能力最强</b>的环节——无论 NVDA 还是 AMD 赢，无论台积电还是三星扩产，都得买它的光刻机。这是"卖铲子"逻辑的极致。风险在于：链条任一环 capex 放缓，都会沿链<b>放大传导</b>到它。'},
+ TSM:{cn:'台积电',chain:[
+   {name:'AI 芯片设计需求',status:'strong',statusTxt:'▲ 强劲',lc:'var(--up)',data:'NVDA / AMD / 自研 ASIC 流片需求爆发 · 先进制程订单排到 2027'},
+   {link:'设计 → 流片 · <b>即时</b>'},
+   {name:'先进制程产能 (N3/N2)',status:'expand',statusTxt:'▲ 扩张',lc:'var(--up)',data:'N3 满产 · N2 于 <b>2H26</b> 量产 · 苹果/AMD/NVDA 预订饱满'},
+   {link:'晶圆制造 → 封装 · <b>时滞 1 季</b>'},
+   {name:'CoWoS 先进封装',status:'strong',statusTxt:'▲ 瓶颈',lc:'var(--up)',data:'产能持续紧张 · 制约 AI 芯片出货 · 扩产中'},
+   {link:'制造 + 封装 → 营收 · <b>即时</b>'},
+   {name:'台积电 (TSM)',status:'expand',statusTxt:'▲ 扩张',lc:'var(--gold)',company:true,data:'6 月营收 <b>NT$280亿</b> 创新高 · 毛利率 <b>59%</b>'},
+  ],
+  bottleneck:{where:'CoWoS 先进封装产能',when:'2H26 起逐季扩充',note:'AI 芯片出货当前卡在封装而非晶圆制造，TSMC 正大幅扩产 CoWoS，是产业链定价权最强的环节。'},
+  indicators:{leading:'N2 预订、Hyperscaler Capex',sync:'月度营收、产能利用率',lagging:'毛利率、ASP、折旧'},
+  validations:[
+   {thesis:'AI 设计需求 → 先进制程满产',status:'beat',txt:'✅ 验证中 · N3 满产、N2 预订饱满'},
+   {thesis:'制程领先 → 定价权/毛利率',status:'beat',txt:'✅ 验证中 · 毛利率站上 59%'},
+   {thesis:'CoWoS 扩产 → 出货放量',status:'pending',txt:'⏳ 待验证 · 看 2H26 产能爬坡'},
+  ],
+  note:'TSMC 是 AI 算力链的<b>制造中枢</b>，先进制程近乎垄断（N3 以下份额 >90%）。它的护城河在财务上持续验证——毛利率、ROIC 双双站上历史高位。核心变量是<b>资本开支强度</b>与 N2 良率爬坡。'},
+ NVDA:{cn:'英伟达',chain:[
+   {name:'AI 训练 + 推理需求',status:'strong',statusTxt:'▲ 强劲',lc:'var(--up)',data:'云厂 + 企业 GPU 需求旺盛 · 推理需求开始放量'},
+   {link:'需求 → 芯片设计 · <b>即时</b>'},
+   {name:'GPU 架构迭代',status:'expand',statusTxt:'▲ 扩张',lc:'var(--up)',data:'Blackwell 出货爬坡 · <b>Rubin</b> 预计 2H26 量产'},
+   {link:'设计 → 代工产能 · <b>依赖 TSM</b>'},
+   {name:'先进产能供给',status:'recover',statusTxt:'▲ 受限',lc:'var(--financial)',data:'受限于 TSM CoWoS 封装产能 · 供给是主要约束'},
+   {link:'供给 → 出货 · <b>时滞 1-2 季</b>'},
+   {name:'英伟达 (NVDA)',status:'expand',statusTxt:'▲ 扩张',lc:'var(--gold)',company:true,data:'数据中心收入 <b>+40%</b> · 毛利率 <b>74%</b> · ROIC <b>64%</b>'},
+  ],
+  bottleneck:{where:'上游 CoWoS 封装供给（在 TSM 处）',when:'随 TSM 扩产缓解',note:'NVDA 的需求不是问题，<b>供给才是</b>——出货受制于台积电的先进产能分配。这是它最大的外部依赖。'},
+  indicators:{leading:'Hyperscaler Capex、订单能见度',sync:'数据中心收入、出货',lagging:'毛利率、存货、递延收入'},
+  validations:[
+   {thesis:'AI 需求 → 数据中心收入高增',status:'beat',txt:'✅ 验证中 · 连续多季 +40% 以上'},
+   {thesis:'架构领先 → 定价权/毛利',status:'beat',txt:'✅ 验证中 · 毛利率稳定 74%'},
+   {thesis:'Rubin 量产 → 下一轮增长',status:'pending',txt:'⏳ 待验证 · 看 2H26 时间表'},
+  ],
+  note:'NVDA 是传导链的<b>需求起点与价值高地</b>，ROIC 高达 64%。但它的命脉握在上游——<b>供给受制于台积电</b>，且增速从三位数回落到 40%，市场开始定价"基数效应"。核心争议：是永久成长还是巨大周期。'},
+ IBM:{cn:'国际商业机器',chain:[
+   {name:'企业 AI / 云支出',status:'recover',statusTxt:'▲ 温和复苏',lc:'var(--financial)',data:'企业 IT 预算向 AI 倾斜 · 但决策周期长、落地慢'},
+   {link:'支出 → 软件采购 · <b>时滞 1-2 季</b>'},
+   {name:'软件 + 数据平台',status:'expand',statusTxt:'▲ 扩张',lc:'var(--up)',data:'Red Hat + Confluent · 软件收入 <b>+11% CC</b> · 毛利率 82.8%'},
+   {link:'软件 → 咨询实施 · <b>同步</b>'},
+   {name:'咨询与集成',status:'flat',statusTxt:'→ 平稳',lc:'var(--dim)',data:'咨询收入 <b>+1% CC</b> · 增速放缓 · 拖累整体'},
+   {link:'业务 → 财报 · <b>即时</b>'},
+   {name:'IBM',status:'recover',statusTxt:'▲ 转型兑现',lc:'var(--gold)',company:true,data:'营收 <b>+9%</b> · 软件占比 <b>44%</b> · FCF 收益率 7.3%'},
+  ],
+  bottleneck:{where:'咨询业务增长乏力',when:'待 AI 咨询需求实质放量',note:'IBM 的转型引擎是软件（高毛利、加速），但咨询业务拖后腿。能否让 AI 带动咨询复苏，是估值重估的关键。'},
+  indicators:{leading:'软件订单、Confluent 整合进度',sync:'软件收入增速、毛利率',lagging:'FCF、咨询收入、负债率'},
+  validations:[
+   {thesis:'软件 + AI → 加速增长',status:'beat',txt:'✅ 验证中 · 软件 +11% CC'},
+   {thesis:'转型 → FCF 扩张',status:'beat',txt:'✅ 验证中 · FCF 收益率 7.3%'},
+   {thesis:'Q2 营收增速守住 >3% CC',status:'pending',txt:'⏳ 待验证 · 7/22 财报（可证伪条件）'},
+  ],
+  note:'IBM 是<b>软件+AI 转型</b>故事，软件业务是估值重估引擎。但它处于能力圈边缘（35/50），且<b>高负债 + 高商誉</b>是结构性风险。安全边际仅 14%，偏紧——属于"转型兑现中但价格不便宜"的标的。'},
+};
+let curTx='ASML';
+function renderTxChips(){
+  document.getElementById('txChips').innerHTML=Object.keys(TRANSMIT).map(k=>{const d=TRANSMIT[k];
+    return `<div class="chip ${k===curTx?'on':''}" onclick="setTx('${k}')"><div><div class="ct">${k}</div><div class="cn">${d.cn}</div></div></div>`;}).join('');
+}
+function renderChain(){
+  const d=TRANSMIT[curTx];
+  document.getElementById('txCompany').textContent=curTx+' · '+d.cn;
+  document.getElementById('chain').innerHTML=d.chain.map((node,i)=>{
+    if(node.link){return `<div class="chain-link"><span class="cl-line"></span><span class="cl-label">${node.link}</span></div>`;}
+    const cls=node.company?'chain-node is-company':'chain-node';
+    const here=node.company?'<span class="cn-here">★ 你在这里</span>':'';
+    return `<div class="${cls}" style="--nc:${node.lc};animation-delay:${i*.06}s">${here}
+      <div class="cn-head"><span class="cn-name">${node.name}</span><span class="cn-status st-${node.status}">${node.statusTxt}</span></div>
+      <div class="cn-data">${node.data}</div></div>`;
+  }).join('');
+}
+function renderTxInsights(){
+  const d=TRANSMIT[curTx];
+  document.getElementById('txBottleneck').innerHTML=`
+    <div class="tx-kv"><span class="tx-k">当前瓶颈</span><span class="tx-v">${d.bottleneck.where}</span></div>
+    <div class="tx-kv"><span class="tx-k">缓解时点</span><span class="tx-v">${d.bottleneck.when}</span></div>
+    <div class="tx-sub">${d.bottleneck.note}</div>`;
+  document.getElementById('txIndicators').innerHTML=`
+    <div class="tx-ind"><span class="tx-ind-tag" style="--tc:var(--up)">领先</span>${d.indicators.leading}</div>
+    <div class="tx-ind"><span class="tx-ind-tag" style="--tc:var(--financial)">同步</span>${d.indicators.sync}</div>
+    <div class="tx-ind"><span class="tx-ind-tag" style="--tc:var(--dim)">滞后</span>${d.indicators.lagging}</div>`;
+  document.getElementById('txValidations').innerHTML=d.validations.map(v=>`
+    <div class="tx-val"><div class="tx-val-t">${v.thesis}</div><div class="tx-val-s ${v.status==='beat'?'v-beat':'v-pending'}">${v.txt}</div></div>`).join('');
+  document.getElementById('txNote').innerHTML=d.note;
+}
+function setTx(k){curTx=k;renderTxChips();renderChain();renderTxInsights();}
+function initTransmit(){renderTxChips();renderChain();renderTxInsights();}
+
+
+/* ══ COMMAND PALETTE (指令中心) ══ */
+const AGENT_PIPELINE=[
+  {char:'产',name:'行业研究员',color:'var(--industry)',task:'产业链定位 · 竞争格局 · 景气判断'},
+  {char:'财',name:'财务分析师',color:'var(--financial)',task:'V3.1 财报趋势 · 业务归因'},
+  {char:'估',name:'估值分析师',color:'var(--valuation)',task:'V3.0 深度估值 · 安全边际'},
+  {char:'风',name:'风控专员',color:'var(--risk)',task:'风险评估 · 决策挑战'},
+];
+const COMMANDS=[
+  {id:'cover',cat:'追踪管理',icon:'◉',label:'发起首次覆盖',desc:'建立完整认知 · 触发全套分析',preview:'pipeline',agents:[0,1,2,3],time:'~12 分钟',out:'首次覆盖报告 + 看板 + 证伪台账'},
+  {id:'add',cat:'追踪管理',icon:'＋',label:'添加公司到关注列表',desc:'轻量追踪 · 拉数据、上看板、进催化剂日历',preview:'lifecycle'},
+  {id:'meeting',cat:'深度分析',icon:'◈',label:'发起投资决策会议',desc:'四智能体并行研究 → 依次汇报 → 风控挑战 → 拍板',preview:'pipeline',agents:[0,1,2,3],time:'~8 分钟',out:'会议纪要 + 决策记录 + 更新看板'},
+  {id:'v31',cat:'深度分析',icon:'财',label:'财报趋势分析',desc:'财务分析师 · V3.1 · 八季趋势 + 业务归因',preview:'pipeline',agents:[1],time:'~5 分钟',out:'V3.1 财报趋势报告'},
+  {id:'v30',cat:'深度分析',icon:'估',label:'价值投资分析',desc:'估值分析师 · V3.0 · DCF + 安全边际',preview:'pipeline',agents:[2],time:'~6 分钟',out:'V3.0 价值投资报告'},
+  {id:'risk',cat:'深度分析',icon:'风',label:'风险评估 / 压力测试',desc:'风控专员 · 情景压测 · 组合或单公司',preview:'pipeline',agents:[3],time:'~3 分钟',out:'风险报告 + 预警更新'},
+  {id:'brief',cat:'跳转视图',icon:'☀',label:'查看今日晨报',desc:'CEO 摘要 + 催化剂 + 智能体简报',nav:'briefing'},
+  {id:'board',cat:'跳转视图',icon:'▦',label:'打开指标看板',desc:'估值定位 + 八季趋势 + 同业矩阵',nav:'board'},
+  {id:'transmit',cat:'跳转视图',icon:'◭',label:'查看产业传导',desc:'产业链传导图 + 瓶颈 + 论点验证',nav:'transmit'},
+];
+let selCmd=null;
+function renderPalette(filter){
+  const f=(filter||'').trim().toLowerCase();
+  const cats=[...new Set(COMMANDS.map(c=>c.cat))];
+  let html='';
+  cats.forEach(cat=>{
+    const items=COMMANDS.filter(c=>c.cat===cat && (!f || c.label.toLowerCase().includes(f) || c.desc.toLowerCase().includes(f) || cat.toLowerCase().includes(f)));
+    if(!items.length) return;
+    html+='<div class="p-cat">'+cat+'</div>';
+    items.forEach(c=>{
+      html+='<div class="p-item '+(selCmd===c.id?'sel':'')+'" onclick="pickCommand(\''+c.id+'\')"><div class="p-icon">'+c.icon+'</div><div><div class="p-label">'+c.label+'</div><div class="p-desc">'+c.desc+'</div></div></div>';
+    });
+  });
+  document.getElementById('paletteList').innerHTML=html || '<div class="pp-empty" style="padding:34px">没有匹配的指令</div>';
+}
+function pickCommand(id){
+  const c=COMMANDS.find(x=>x.id===id);
+  if(c.nav){ closePalette(); switchMode(c.nav); return; }
+  selCmd=id;
+  renderPalette(document.getElementById('paletteInput').value);
+  renderPreview(c);
+}
+function renderPreview(c){
+  const p=document.getElementById('palettePreview');
+  if(c.preview==='pipeline'){
+    const steps=c.agents.map((ai,i)=>{const a=AGENT_PIPELINE[ai];
+      return '<div class="pipe-step"><div class="pipe-av" style="--pc:'+a.color+'">'+a.char+'</div><div><div class="pipe-num">STEP '+(i+1)+'</div><div class="pipe-name" style="color:'+a.color+'">'+a.name+'</div><div class="pipe-task">'+a.task+'</div></div></div>';}).join('');
+    p.innerHTML='<div class="pp-title">'+c.label+'</div><div class="pp-sub">'+c.desc+'</div>'+steps+
+      '<div class="pp-meta"><span>预计 <span class="num">'+c.time+'</span></span><span>产出：'+c.out+'</span></div>'+
+      '<button class="pp-confirm" onclick="confirmCmd(\''+c.label+'\')">确认发起 →</button>';
+  } else if(c.preview==='lifecycle'){
+    p.innerHTML='<div class="pp-title">添加公司到追踪</div><div class="pp-sub">选择追踪力度 · 以「比亚迪」为例</div>'+
+      '<div class="lc-opt sel" onclick="selLC(this)"><div class="lc-radio"></div><div><div class="lc-name">关注<span class="lc-tag">WATCH</span></div><div class="lc-desc">拉取股价/财务数据，上指标看板，进催化剂日历。不跑深度分析，先观察。</div></div></div>'+
+      '<div class="lc-opt" onclick="selLC(this)"><div class="lc-radio"></div><div><div class="lc-name">首次覆盖<span class="lc-tag">COVERAGE</span></div><div class="lc-desc">关注 + 触发全套分析（产业 [Initiation] + V3.1 + V3.0 + 风控建台账），一次性建立完整认知。</div></div></div>'+
+      '<button class="pp-confirm" onclick="confirmCmd(\'添加比亚迪\')">添加到追踪 →</button>';
+  }
+}
+function selLC(el){el.parentNode.querySelectorAll('.lc-opt').forEach(e=>e.classList.remove('sel'));el.classList.add('sel');}
+function confirmCmd(label){closePalette();showToast('✓ 「'+label+'」已加入执行队列 · 智能体小组开始工作');}
+function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),3400);}
+function openPalette(){document.getElementById('palette').classList.add('on');selCmd=null;renderPalette('');setTimeout(()=>document.getElementById('paletteInput').focus(),60);}
+function closePalette(){document.getElementById('palette').classList.remove('on');document.getElementById('paletteInput').value='';}
+document.getElementById('paletteInput').addEventListener('input',e=>renderPalette(e.target.value));
+document.getElementById('paletteInput').addEventListener('keydown',e=>{if(e.key==='Enter'){const f=document.querySelector('.p-item');if(f)f.click();}});
+document.getElementById('palette').addEventListener('click',e=>{if(e.target.id==='palette')closePalette();});
 
 /* ── init ── */
 renderTicker(); renderAgents(); renderCatalysts(); renderReports(); renderHoldings(); liveTick();
