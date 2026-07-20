@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>企业价值投资分析台 · 晨报指挥中心</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0a0d12; --bg2:#0d1118; --panel:rgba(17,22,31,.72); --panel-solid:#11161f;
+  --line:rgba(148,163,184,.11); --line-strong:rgba(148,163,184,.2);
+  --text:#e7ebf1; --dim:#8b93a7; --faint:#565e73;
+  --industry:#2dd4bf; --financial:#fbbf24; --valuation:#60a5fa; --risk:#fb923c;
+  --up:#f43f5e; --down:#34d399; --gold:#d4a853;
+  --serif:'Noto Serif SC',serif; --mono:'IBM Plex Mono',monospace;
+  --sans:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  background:var(--bg); color:var(--text); font-family:var(--sans);
+  font-size:13px; line-height:1.6; overflow-x:hidden; min-height:100vh;
+}
+/* ── layered ambient background ── */
+.bg-layer{position:fixed;inset:0;z-index:0;pointer-events:none}
+.bg-grid{
+  background-image:linear-gradient(rgba(148,163,184,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(148,163,184,.035) 1px,transparent 1px);
+  background-size:44px 44px;
+  mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 30%,transparent 100%);
+}
+.bg-glow{opacity:.55}
+.bg-glow::before,.bg-glow::after{
+  content:'';position:absolute;border-radius:50%;filter:blur(110px);
+}
+.bg-glow::before{
+  width:640px;height:640px;left:-160px;top:-200px;
+  background:radial-gradient(circle,rgba(45,212,191,.09),transparent 65%);
+  animation:drift1 26s ease-in-out infinite alternate;
+}
+.bg-glow::after{
+  width:720px;height:720px;right:-220px;top:10%;
+  background:radial-gradient(circle,rgba(212,168,83,.07),transparent 65%);
+  animation:drift2 32s ease-in-out infinite alternate;
+}
+@keyframes drift1{to{transform:translate(90px,60px)}}
+@keyframes drift2{to{transform:translate(-70px,90px)}}
+::selection{background:rgba(212,168,83,.3)}
+/* ── scrollbar ── */
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:rgba(148,163,184,.18);border-radius:4px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ══ TICKER TAPE ══ */
+.ticker{
+  position:relative;z-index:5;height:34px;overflow:hidden;
+  border-bottom:1px solid var(--line);background:rgba(10,13,18,.85);
+  display:flex;align-items:center;
+}
+.ticker-track{display:flex;gap:0;white-space:nowrap;animation:ticker 48s linear infinite;will-change:transform}
+.ticker:hover .ticker-track{animation-play-state:paused}
+@keyframes ticker{to{transform:translateX(-50%)}}
+.tk{display:inline-flex;align-items:center;gap:7px;padding:0 20px;font-family:var(--mono);font-size:11.5px;border-right:1px solid var(--line)}
+.tk .sym{color:var(--dim);font-weight:600;letter-spacing:.04em}
+.tk .px{color:var(--text);font-weight:500}
+.tk .chg{font-weight:600}
+.tk .chg.u{color:var(--up)} .tk .chg.d{color:var(--down)}
+
+/* ══ HEADER ══ */
+header{
+  position:sticky;top:0;z-index:20;
+  display:flex;align-items:center;gap:20px;
+  padding:14px 24px;border-bottom:1px solid var(--line);
+  background:rgba(10,13,18,.82);backdrop-filter:blur(14px);
+}
+.brand{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.brand-mark{
+  width:34px;height:34px;border-radius:8px;position:relative;
+  background:linear-gradient(135deg,#1a2130,#0f1420);
+  border:1px solid rgba(212,168,83,.4);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--serif);font-weight:900;font-size:17px;color:var(--gold);
+  box-shadow:0 0 18px rgba(212,168,83,.15);
+}
+.brand-mark::after{
+  content:'';position:absolute;inset:-1px;border-radius:8px;
+  background:conic-gradient(from 0deg,transparent,rgba(212,168,83,.5),transparent 30%);
+  animation:spin 6s linear infinite;opacity:.5;z-index:-1;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.brand-name{font-family:var(--serif);font-weight:700;font-size:16px;letter-spacing:.06em}
+.brand-sub{font-size:10px;color:var(--faint);letter-spacing:.18em;font-family:var(--mono)}
+/* command bar */
+.cmd{
+  flex:1;max-width:620px;margin:0 auto;display:flex;align-items:center;gap:10px;
+  height:38px;padding:0 14px;border-radius:9px;cursor:text;
+  background:rgba(255,255,255,.035);border:1px solid var(--line-strong);
+  transition:all .25s;
+}
+.cmd:hover{border-color:rgba(212,168,83,.4);background:rgba(255,255,255,.05)}
+.cmd:focus-within{border-color:var(--gold);box-shadow:0 0 0 3px rgba(212,168,83,.12)}
+.cmd svg{flex-shrink:0;opacity:.5}
+.cmd input{
+  flex:1;background:none;border:none;outline:none;color:var(--text);
+  font-family:var(--sans);font-size:13px;
+}
+.cmd input::placeholder{color:var(--faint)}
+.cmd .kbd{
+  font-family:var(--mono);font-size:10px;color:var(--faint);
+  border:1px solid var(--line-strong);border-radius:4px;padding:2px 6px;flex-shrink:0;
+}
+.hdr-right{display:flex;align-items:center;gap:16px;flex-shrink:0}
+.mkt-status{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;color:var(--dim)}
+.mkt-dot{width:7px;height:7px;border-radius:50%;background:var(--down);box-shadow:0 0 8px var(--down);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.date-chip{font-family:var(--mono);font-size:11px;color:var(--dim)}
+.ceo{
+  display:flex;align-items:center;gap:8px;padding:5px 12px 5px 6px;border-radius:20px;
+  background:rgba(212,168,83,.1);border:1px solid rgba(212,168,83,.3);
+}
+.ceo-av{width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,var(--gold),#a67c2e);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#0a0d12}
+.ceo span{font-size:11.5px;font-weight:600;color:var(--gold)}
+
+/* ══ MODE TABS ══ */
+.modes{
+  position:relative;z-index:5;display:flex;gap:2px;padding:10px 24px 0;
+}
+.mode-tab{
+  padding:8px 18px;font-size:12.5px;font-weight:600;color:var(--dim);cursor:pointer;
+  border:1px solid transparent;border-bottom:none;border-radius:8px 8px 0 0;
+  transition:all .2s;letter-spacing:.04em;background:none;
+}
+.mode-tab:hover{color:var(--text)}
+.mode-tab.on{color:var(--gold);background:var(--panel-solid);border-color:var(--line);position:relative}
+.mode-tab.on::after{content:'';position:absolute;top:0;left:14px;right:14px;height:2px;background:var(--gold);border-radius:2px}
+
+/* ══ MAIN GRID ══ */
+main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 318px;gap:16px;padding:16px 24px 28px;align-items:start}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+
+/* ── panels ── */
+.panel{
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  backdrop-filter:blur(10px);overflow:hidden;
+  animation:rise .5s cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.panel-hd{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:12px 16px;border-bottom:1px solid var(--line);
+}
+.panel-title{font-size:11px;font-weight:700;letter-spacing:.16em;color:var(--dim);display:flex;align-items:center;gap:8px}
+.panel-title .tick{width:3px;height:12px;border-radius:2px;background:var(--gold)}
+.panel-hd .meta{font-family:var(--mono);font-size:10px;color:var(--faint)}
+
+/* ══ AGENT ROSTER ══ */
+.agent{
+  padding:13px 14px;border-bottom:1px solid var(--line);cursor:pointer;
+  transition:all .22s;position:relative;overflow:hidden;
+}
+.agent:last-child{border-bottom:none}
+.agent::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--ac);opacity:.6;transition:all .22s}
+.agent:hover{background:rgba(255,255,255,.03)}
+.agent:hover::before{width:5px;opacity:1}
+.agent.sel{background:rgba(255,255,255,.045)}
+.agent.sel::before{width:5px;opacity:1;box-shadow:0 0 12px var(--ac)}
+.agent-top{display:flex;align-items:center;gap:10px}
+.agent-av{
+  width:36px;height:36px;border-radius:9px;flex-shrink:0;position:relative;
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--serif);font-weight:900;font-size:16px;
+  background:color-mix(in srgb,var(--ac) 14%,transparent);
+  border:1px solid color-mix(in srgb,var(--ac) 35%,transparent);
+  color:var(--ac);
+}
+.agent-av .st{
+  position:absolute;right:-3px;bottom:-3px;width:10px;height:10px;border-radius:50%;
+  border:2px solid var(--panel-solid);background:var(--sc,#34d399);
+}
+.agent-av .st.busy{background:var(--ac);animation:pulse 1.4s infinite;box-shadow:0 0 8px var(--ac)}
+.agent-name{font-weight:700;font-size:13px;letter-spacing:.02em}
+.agent-role{font-size:10.5px;color:var(--faint);font-family:var(--mono);margin-top:1px}
+.agent-status{margin-top:9px;font-size:11px;color:var(--dim);display:flex;align-items:center;gap:6px}
+.agent-status .live{color:var(--ac)}
+.thinking{display:inline-flex;gap:3px;align-items:center}
+.thinking i{width:4px;height:4px;border-radius:50%;background:var(--ac);animation:blink 1.2s infinite}
+.thinking i:nth-child(2){animation-delay:.2s}.thinking i:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,100%{opacity:.2;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
+.agent-count{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--faint)}
+
+/* ══ BRIEFING STREAM ══ */
+.briefing{padding:0}
+.ceocard{
+  margin:16px;padding:18px 20px;border-radius:11px;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,rgba(212,168,83,.1),rgba(212,168,83,.03));
+  border:1px solid rgba(212,168,83,.28);
+}
+.ceocard::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(212,168,83,.7),transparent);
+}
+.ceocard .label{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--gold);margin-bottom:8px}
+.ceocard h2{font-family:var(--serif);font-size:19px;font-weight:700;line-height:1.5;letter-spacing:.01em}
+.ceocard .summary{margin-top:10px;font-size:12.5px;color:var(--dim);line-height:1.75}
+.ceocard .summary b{color:var(--text)}
+.ceo-stats{display:flex;gap:0;margin-top:14px;border-top:1px solid rgba(212,168,83,.18);padding-top:12px}
+.ceo-stat{flex:1;text-align:center;border-right:1px solid rgba(212,168,83,.14)}
+.ceo-stat:last-child{border-right:none}
+.ceo-stat .v{font-family:var(--mono);font-size:17px;font-weight:600}
+.ceo-stat .k{font-size:10px;color:var(--faint);margin-top:2px;letter-spacing:.08em}
+.v.u{color:var(--up)} .v.d{color:var(--down)} .v.g{color:var(--gold)}
+
+/* report cards */
+.report{
+  margin:0 16px 14px;border:1px solid var(--line);border-radius:11px;overflow:hidden;
+  transition:all .25s;background:rgba(255,255,255,.015);
+}
+.report:hover{border-color:var(--line-strong);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.report-hd{display:flex;align-items:center;gap:10px;padding:12px 16px;cursor:pointer}
+.r-av{width:28px;height:28px;border-radius:7px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-weight:900;font-size:13px;background:color-mix(in srgb,var(--ac) 14%,transparent);border:1px solid color-mix(in srgb,var(--ac) 32%,transparent);color:var(--ac)}
+.r-from{font-weight:700;font-size:12.5px}
+.r-time{font-family:var(--mono);font-size:10px;color:var(--faint)}
+.r-prio{margin-left:auto;font-family:var(--mono);font-size:10px;font-weight:600;padding:3px 9px;border-radius:20px;letter-spacing:.06em}
+.prio-red{color:var(--up);background:rgba(244,63,94,.12);border:1px solid rgba(244,63,94,.35)}
+.prio-org{color:var(--risk);background:rgba(251,146,60,.1);border:1px solid rgba(251,146,60,.3)}
+.prio-yel{color:var(--financial);background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.25)}
+.prio-info{color:var(--dim);background:rgba(148,163,184,.08);border:1px solid var(--line-strong)}
+.report-bd{padding:0 16px 14px 54px;font-size:12.5px;color:var(--dim);line-height:1.8}
+.report-bd b{color:var(--text);font-weight:600}
+.report-bd .num{font-family:var(--mono);color:var(--text)}
+.report-bd .u{color:var(--up)} .report-bd .d{color:var(--down)}
+.r-action{
+  display:inline-flex;align-items:center;gap:6px;margin-top:9px;padding:5px 12px;
+  border-radius:7px;font-size:11.5px;font-weight:600;cursor:pointer;transition:all .2s;
+  background:color-mix(in srgb,var(--ac) 10%,transparent);
+  border:1px solid color-mix(in srgb,var(--ac) 30%,transparent);color:var(--ac);
+}
+.r-action:hover{background:color-mix(in srgb,var(--ac) 20%,transparent);transform:translateX(2px)}
+.streamline{
+  margin:0 16px 14px;padding:10px 16px;border-radius:9px;border:1px dashed var(--line-strong);
+  display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--faint);
+}
+
+/* ══ PORTFOLIO PULSE ══ */
+.holding{
+  display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid var(--line);
+  cursor:pointer;transition:all .2s;
+}
+.holding:last-child{border-bottom:none}
+.holding:hover{background:rgba(255,255,255,.03)}
+.h-sym{width:44px;flex-shrink:0}
+.h-sym .t{font-family:var(--mono);font-weight:600;font-size:12px}
+.h-sym .n{font-size:9.5px;color:var(--faint);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:48px}
+.h-spark{flex:1;height:26px}
+.h-spark svg{width:100%;height:100%;overflow:visible}
+.h-px{text-align:right;flex-shrink:0}
+.h-px .p{font-family:var(--mono);font-size:12.5px;font-weight:600}
+.h-px .c{font-family:var(--mono);font-size:10.5px;font-weight:600}
+.c.u{color:var(--up)} .c.d{color:var(--down)}
+.h-flag{flex-shrink:0;font-size:12px;width:18px;text-align:center}
+/* alerts */
+.alert-item{display:flex;gap:10px;padding:11px 16px;border-bottom:1px solid var(--line);transition:background .2s}
+.alert-item:hover{background:rgba(255,255,255,.03)}
+.alert-item:last-child{border-bottom:none}
+.a-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:5px}
+.a-dot.red{background:var(--up);box-shadow:0 0 10px var(--up);animation:pulse 1.6s infinite}
+.a-dot.org{background:var(--risk);box-shadow:0 0 8px var(--risk)}
+.a-dot.yel{background:var(--financial)}
+.a-body{flex:1;min-width:0}
+.a-title{font-size:12px;font-weight:600}
+.a-desc{font-size:11px;color:var(--faint);margin-top:2px;line-height:1.55}
+.a-desc .num{font-family:var(--mono);color:var(--dim)}
+/* falsification tracker */
+.thesis{display:flex;align-items:flex-start;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.thesis:last-child{border-bottom:none}
+.th-st{font-size:12px;flex-shrink:0;margin-top:1px}
+.th-body{flex:1;min-width:0}
+.th-co{font-family:var(--mono);font-size:10px;font-weight:600;color:var(--dim);letter-spacing:.05em}
+.th-cond{font-size:11.5px;color:var(--dim);margin-top:2px;line-height:1.55}
+.th-when{font-family:var(--mono);font-size:9.5px;color:var(--faint);margin-top:3px}
+
+/* ══ INDUSTRY RADAR ══ */
+.radar{position:relative;z-index:5;padding:0 24px 30px}
+
+ .arrow.f{color:var(--financial)} .arrow.s{color:var(--dim)}
+
+/* ══ MEETING MODE ══ */
+.meeting{display:none}
+.meeting.on{display:block}
+.briefing-view.off{display:none}
+.meet-topic{
+  margin:16px;padding:16px 20px;border-radius:11px;
+  background:linear-gradient(135deg,rgba(96,165,250,.09),rgba(96,165,250,.02));
+  border:1px solid rgba(96,165,250,.28);
+}
+.meet-topic .label{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--valuation);margin-bottom:6px}
+.meet-topic h2{font-family:var(--serif);font-size:17px;font-weight:700}
+.meet-topic .sub{font-size:12px;color:var(--dim);margin-top:5px}
+.msg{display:flex;gap:12px;margin:0 16px 16px}
+.msg .m-av{width:32px;height:32px;border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-weight:900;font-size:14px}
+.msg.ceo .m-av{background:linear-gradient(135deg,var(--gold),#a67c2e);color:#0a0d12}
+.m-bubble{flex:1;min-width:0;border:1px solid var(--line);border-radius:4px 11px 11px 11px;padding:12px 15px;background:rgba(255,255,255,.02)}
+.msg.ceo .m-bubble{border-radius:11px 4px 11px 11px;background:rgba(212,168,83,.06);border-color:rgba(212,168,83,.25)}
+.m-name{font-size:11px;font-weight:700;margin-bottom:5px;display:flex;align-items:center;gap:8px}
+.m-name .m-time{font-family:var(--mono);font-size:9.5px;color:var(--faint);font-weight:400}
+.m-text{font-size:12.5px;color:var(--dim);line-height:1.8}
+.m-text b{color:var(--text)}
+.m-text .num{font-family:var(--mono);color:var(--text)}
+.m-text .u{color:var(--up)} .m-text .d{color:var(--down)}
+.m-verdict{
+  margin:4px 16px 16px;padding:14px 18px;border-radius:11px;
+  background:rgba(212,168,83,.08);border:1px solid rgba(212,168,83,.35);
+}
+.m-verdict .label{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--gold);margin-bottom:6px}
+.m-verdict .txt{font-size:13px;font-weight:600;line-height:1.7}
+.m-verdict .txt .num{font-family:var(--mono);color:var(--gold)}
+
+/* ── reveal on scroll ── */
+.reveal{opacity:0;transform:translateY(16px);transition:all .6s cubic-bezier(.22,1,.36,1)}
+.reveal.in{opacity:1;transform:none}
+/* number flash */
+.flash{animation:flash .8s}
+@keyframes flash{0%{color:var(--gold)}100%{}}
+@media(max-width:1180px){main{grid-template-columns:200px 1fr 280px}}
+
+
+/* ══ CATALYST TIMELINE (催化剂时间表) ══ */
+.catalysts{padding:2px 0 10px}
+.cat-item{display:flex;gap:13px;padding:12px 18px 12px 16px;transition:background .2s;cursor:pointer;position:relative}
+.cat-item:hover{background:rgba(255,255,255,.028)}
+.cat-when{width:56px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:5px}
+.cat-count{font-family:var(--mono);font-size:10px;font-weight:700;padding:3px 0;width:100%;text-align:center;border-radius:6px;background:rgba(212,168,83,.1);color:var(--gold);border:1px solid rgba(212,168,83,.32);letter-spacing:.02em}
+.cat-count.urgent{background:rgba(244,63,94,.13);color:var(--up);border-color:rgba(244,63,94,.42);animation:catPulse 2.2s infinite}
+@keyframes catPulse{0%,100%{box-shadow:0 0 0 0 rgba(244,63,94,.25)}50%{box-shadow:0 0 0 5px rgba(244,63,94,0)}}
+.cat-count.past{background:rgba(148,163,184,.07);color:var(--faint);border-color:var(--line-strong)}
+.cat-date{font-family:var(--mono);font-size:9px;color:var(--faint)}
+.cat-rail{width:11px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;padding-top:5px}
+.cat-dot{width:9px;height:9px;border-radius:50%;background:var(--dc,var(--gold));box-shadow:0 0 8px var(--dc,var(--gold));flex-shrink:0}
+.cat-dot.hollow{background:transparent;border:2px solid var(--dc,var(--faint));box-shadow:none}
+.cat-line{flex:1;width:1px;background:var(--line-strong);margin-top:5px}
+.cat-item:last-child .cat-line{display:none}
+.cat-body{flex:1;min-width:0}
+.cat-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cat-co{font-family:var(--mono);font-size:10px;font-weight:700;padding:2px 8px;border-radius:5px;background:rgba(96,165,250,.12);color:var(--valuation);border:1px solid rgba(96,165,250,.26)}
+.cat-tag{font-size:9px;color:var(--faint);font-family:var(--mono);border:1px solid var(--line-strong);border-radius:4px;padding:1.5px 6px;letter-spacing:.05em}
+.cat-title{font-size:13px;font-weight:700;letter-spacing:.01em}
+.cat-status{margin-left:auto;font-size:10px;font-family:var(--mono);font-weight:700;flex-shrink:0;letter-spacing:.03em}
+.st-key{color:var(--up)} .st-high{color:var(--gold)} .st-mid{color:var(--dim)}
+.st-beat{color:var(--down)} .st-miss{color:var(--up)}
+.cat-note{font-size:11.5px;color:var(--dim);margin-top:4px;line-height:1.65}
+.cat-note b{color:var(--text)}
+.cat-note .num{font-family:var(--mono);color:var(--text)}
+.cat-res{display:inline-flex;align-items:center;gap:5px;margin-top:6px;font-size:10.5px;font-family:var(--mono);font-weight:600;padding:3px 9px;border-radius:6px}
+.res-beat{color:var(--down);background:rgba(52,211,153,.09);border:1px solid rgba(52,211,153,.28)}
+.res-miss{color:var(--up);background:rgba(244,63,94,.09);border:1px solid rgba(244,63,94,.28)}
+/* ══ RADAR SLIM STRIP ══ */
+.radar-strip{display:flex;align-items:center;gap:24px;padding:11px 18px;border:1px solid var(--line);border-radius:10px;background:var(--panel);backdrop-filter:blur(8px);flex-wrap:wrap}
+.rs-label{font-size:10px;font-weight:700;letter-spacing:.18em;color:var(--faint)}
+.rs-item{display:inline-flex;align-items:center;gap:8px;font-size:12px}
+.rs-item b{font-weight:600}
+.rs-item i{font-style:normal;font-size:9px;font-family:var(--mono);padding:2px 8px;border-radius:9px}
+.rs-item em{font-style:normal;font-family:var(--mono);font-size:11px;font-weight:700}
+.rs-meta{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--faint)}
+/* ══ BOARD (指标看板) ══ */
+.board{display:none;position:relative;z-index:5;padding:16px 24px 30px}
+.board.on{display:block}
+.chips{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:16px}
+.chip{
+  display:flex;align-items:center;gap:9px;padding:8px 15px;border-radius:9px;cursor:pointer;
+  border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(8px);
+  transition:all .22s;
+}
+.chip:hover{border-color:var(--line-strong);transform:translateY(-2px)}
+.chip.on{border-color:var(--gold);background:rgba(212,168,83,.09);box-shadow:0 0 0 3px rgba(212,168,83,.1)}
+.chip .ct{font-family:var(--mono);font-weight:600;font-size:12.5px}
+.chip .cn{font-size:10px;color:var(--faint)}
+.chip .cc{font-family:var(--mono);font-size:11px;font-weight:600}
+.cc.u{color:var(--up)} .cc.d{color:var(--down)}
+.board-grid{display:grid;grid-template-columns:300px 1fr;gap:16px;align-items:start}
+.board-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.chart-card{padding:0}
+.chart-hd{display:flex;align-items:baseline;justify-content:space-between;padding:15px 18px 4px}
+.chart-title{font-family:var(--serif);font-weight:700;font-size:15px}
+.chart-sub{font-family:var(--mono);font-size:10px;color:var(--faint);letter-spacing:.06em}
+.chart-body{padding:6px 12px 8px}
+.chart-body svg{width:100%;height:auto;display:block;overflow:visible}
+.insight{
+  margin:4px 18px 16px;padding:11px 14px;border-radius:9px;font-size:12px;line-height:1.7;color:var(--dim);
+  background:color-mix(in srgb,var(--ic,var(--financial)) 7%,transparent);
+  border-left:3px solid var(--ic,var(--financial));
+}
+.insight b{color:var(--text)}
+.insight .who{font-family:var(--mono);font-size:9.5px;font-weight:600;color:var(--ic,var(--financial));letter-spacing:.1em;display:block;margin-bottom:4px}
+/* valuation card */
+.val-card{padding:18px}
+.val-price{display:flex;align-items:baseline;gap:10px}
+.val-price .big{font-family:var(--mono);font-size:34px;font-weight:600;letter-spacing:-.02em}
+.val-price .cur{font-size:12px;color:var(--faint)}
+.val-row{display:flex;justify-content:space-between;font-size:12px;padding:7px 0;border-bottom:1px dashed var(--line)}
+.val-row .k{color:var(--faint)}
+.val-row .v{font-family:var(--mono);font-weight:600}
+.rating-pill{
+  display:inline-flex;align-items:center;gap:7px;margin-top:13px;padding:6px 14px;border-radius:20px;
+  font-size:12px;font-weight:700;letter-spacing:.04em;
+  background:rgba(244,63,94,.1);border:1px solid rgba(244,63,94,.35);color:var(--up);
+}
+.gauge-wrap{margin:14px 0 4px;text-align:center}
+.gauge-wrap svg{width:100%;max-width:250px;height:auto;overflow:visible}
+/* ratios grid */
+.ratios{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
+.ratio{background:var(--panel-solid);padding:12px 15px;transition:background .2s}
+.ratio:hover{background:#161c27}
+.ratio .rk{font-size:10px;color:var(--faint);letter-spacing:.05em}
+.ratio .rv{font-family:var(--mono);font-size:17px;font-weight:600;margin-top:3px}
+.ratio .rd{font-size:9.5px;margin-top:2px;font-family:var(--mono)}
+.rd.good{color:var(--down)} .rd.warn{color:var(--financial)} .rd.bad{color:var(--up)}
+/* heatmap */
+.heat-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11.5px}
+.heat-table th{
+  text-align:right;padding:9px 13px;font-size:9.5px;color:var(--faint);font-weight:600;
+  letter-spacing:.08em;border-bottom:1px solid var(--line-strong);white-space:nowrap;
+}
+.heat-table th:first-child{text-align:left}
+.heat-table td{padding:9px 13px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;transition:background .2s}
+.heat-table td:first-child{text-align:left;font-family:var(--sans);font-weight:600;font-size:12px}
+.heat-table tr:hover td{background:rgba(255,255,255,.03)}
+.heat-table .best{color:var(--down);font-weight:600}
+.heat-table .worst{color:var(--up);font-weight:600}
+.legend{display:flex;gap:16px;font-size:10px;color:var(--faint);padding:10px 16px;font-family:var(--mono)}
+@media(max-width:1080px){.board-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div class="bg-layer bg-grid"></div>
+<div class="bg-layer bg-glow"></div>
+
+<!-- ═══ TICKER TAPE ═══ -->
+<div class="ticker"><div class="ticker-track" id="ticker"></div></div>
+
+<!-- ═══ HEADER ═══ -->
+<header>
+  <div class="brand">
+    <div class="brand-mark">析</div>
+    <div>
+      <div class="brand-name">价值投资分析台</div>
+      <div class="brand-sub">VALUE · INTELLIGENCE · DESK</div>
+    </div>
+  </div>
+  <div class="cmd" onclick="this.querySelector('input').focus()">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d4a853" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input id="cmdInput" placeholder="问你的投资小组任何事… 例如「比亚迪现在值得建仓吗」">
+    <span class="kbd">⌘K</span>
+  </div>
+  <div class="hdr-right">
+    <div class="mkt-status"><span class="mkt-dot"></span>美股已收盘</div>
+    <div class="date-chip">2026-07-20 周一 08:02</div>
+    <div class="ceo"><div class="ceo-av">C</div><span>CEO</span></div>
+  </div>
+</header>
+
+<!-- ═══ MODE TABS ═══ -->
+<div class="modes">
+  <button class="mode-tab on" data-mode="briefing">☀ 晨报</button>
+  <button class="mode-tab" data-mode="meeting">◈ 会议模式</button>
+  <button class="mode-tab" data-mode="board">▦ 指标看板</button>
+</div>
+
+<!-- ═══ MAIN ═══ -->
+<main id="mainGrid">
+
+  <!-- ── LEFT: AGENT TEAM ── -->
+  <div class="col">
+    <div class="panel" style="animation-delay:.05s">
+      <div class="panel-hd">
+        <div class="panel-title"><span class="tick"></span>智能体投资小组</div>
+        <div class="meta">4 在线</div>
+      </div>
+      <div id="agents"></div>
+    </div>
+
+    <div class="panel reveal" style="animation-delay:.15s">
+      <div class="panel-hd">
+        <div class="panel-title"><span class="tick" style="background:var(--risk)"></span>组合健康度</div>
+      </div>
+      <div style="padding:14px 16px;display:flex;flex-direction:column;gap:11px">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px"><span style="color:var(--dim)">集中度</span><span style="color:var(--down);font-weight:600">✓ 正常</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:11.5px"><span style="color:var(--dim)">相关性</span><span style="color:var(--financial);font-weight:600">⚠ 半导体偏高</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:11.5px"><span style="color:var(--dim)">流动性</span><span style="color:var(--down);font-weight:600">✓ 充足</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:11.5px"><span style="color:var(--dim)">最大回撤(月)</span><span style="font-family:var(--mono);color:var(--down);font-weight:600">-3.2%</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CENTER: BRIEFING / MEETING ── -->
+  <div class="col">
+
+    <!-- BRIEFING VIEW -->
+    <div class="briefing-view" id="briefingView">
+      <div class="panel briefing" style="animation-delay:.08s">
+        <div class="panel-hd">
+          <div class="panel-title"><span class="tick"></span>今日晨报 · 自动生成</div>
+          <div class="meta">07:58 汇总完毕 · 4 份简报</div>
+        </div>
+
+        <div class="ceocard">
+          <div class="label">CEO 摘要 · 一页纸</div>
+          <h2>今日只需关注一件事：IBM 财报倒计时 2 天</h2>
+          <div class="summary">
+            组合整体平稳，无红色预警。<b>IBM Q2 财报将于 7/22 发布</b>，V3.0 报告中的可证伪条件
+            <b>「Q2 营收增速 &lt; 3% CC」</b>待验证——当前市场预期 <b class="num">+4.2% CC</b>。
+            若触发，风控将自动升级并召集会议。此外，<b>台积电 6 月营收创历史新高</b>，
+            行业研究员认为这进一步验证了 AI 算力需求的主线判断。
+          </div>
+          <div class="ceo-stats">
+            <div class="ceo-stat"><div class="v u" id="totalVal">$842,300</div><div class="k">组合总市值</div></div>
+            <div class="ceo-stat"><div class="v u">+1.2%</div><div class="k">昨日涨跌</div></div>
+            <div class="ceo-stat"><div class="v g">0 🔴</div><div class="k">红色预警</div></div>
+            <div class="ceo-stat"><div class="v" style="color:var(--risk)">1 🟠</div><div class="k">橙色预警</div></div>
+          </div>
+        </div>
+
+        <div style="margin:2px 16px 0;padding:15px 0 0;border-top:1px solid var(--line)">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <div class="panel-title"><span class="tick" style="background:var(--gold)"></span>催化剂时间表 · 持续追踪</div>
+            <div class="meta">V3.0 第9章 · 事件驱动提醒</div>
+          </div>
+        </div>
+        <div class="catalysts" id="catalysts"></div>
+        <div id="reports"></div>
+
+        <div class="streamline">
+          <span class="thinking" style="--ac:var(--gold)"><i></i><i></i><i></i></span>
+          风控专员正在后台持续巡检 · 下次全量扫描 09:00 · 异动将即时推送
+        </div>
+      </div>
+    </div>
+
+    <!-- MEETING VIEW -->
+    <div class="meeting" id="meetingView">
+      <div class="panel" style="animation-delay:.08s">
+        <div class="panel-hd">
+          <div class="panel-title"><span class="tick" style="background:var(--valuation)"></span>投资决策会议 · 实时</div>
+          <div class="meta">议题 #12 · 进行中</div>
+        </div>
+
+        <div class="meet-topic">
+          <div class="label">会议议题 · CEO 发起</div>
+          <h2>「比亚迪现在值得建仓吗？」</h2>
+          <div class="sub">四位智能体已并行完成研究，正在依次汇报 · 风控专员将在最后进行决策挑战</div>
+        </div>
+
+        <div class="msg">
+          <div class="m-av" style="background:linear-gradient(135deg,var(--gold),#a67c2e);color:#0a0d12">C</div>
+          <div class="m-bubble">
+            <div class="m-name" style="color:var(--gold)">CEO <span class="m-time">09:14</span></div>
+            <div class="m-text">比亚迪跌了不少，<b>现在值得建仓吗？</b>各位先给我汇报。</div>
+          </div>
+        </div>
+
+        <div class="msg">
+          <div class="m-av" style="background:rgba(45,212,191,.14);border:1px solid rgba(45,212,191,.35);color:var(--industry)">产</div>
+          <div class="m-bubble">
+            <div class="m-name" style="color:var(--industry)">行业研究员 <span class="m-time">09:16 · 产业链视角</span></div>
+            <div class="m-text">新能源车产业链当前处于<b>价格战末期 + 出海加速</b>阶段。国内份额向头部集中，
+            比亚迪垂直整合（电池+芯片+整车）在成本端优势显著。产业传导信号：<b>上游碳酸锂价格企稳</b>，
+            中游电池环节利润修复，利好一体化厂商。出海是第二增长曲线，但<b>欧盟关税是最大变量</b>。</div>
+          </div>
+        </div>
+
+        <div class="msg">
+          <div class="m-av" style="background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.3);color:var(--financial)">财</div>
+          <div class="m-bubble">
+            <div class="m-name" style="color:var(--financial)">财务分析师 <span class="m-time">09:19 · V3.1 财报趋势</span></div>
+            <div class="m-text">近 8 季趋势：营收 CAGR <span class="num">+29%</span>，但单车净利从 <span class="num">¥9,200</span> 降至 <span class="num">¥6,800</span>（价格战归因，<b>非结构性恶化</b>）。
+            经营现金流/净利润 <span class="num">1.4x</span>，盈利质量扎实。存货周转天数 <span class="num">52→47</span> 天，<b>渠道健康</b>。
+            红旗：应付账款周期拉长，需关注供应链占款是否过度。</div>
+          </div>
+        </div>
+
+        <div class="msg">
+          <div class="m-av" style="background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.3);color:var(--valuation)">估</div>
+          <div class="m-bubble">
+            <div class="m-name" style="color:var(--valuation)">估值分析师 <span class="m-time">09:23 · V3.0 深度估值</span></div>
+            <div class="m-text">三法交叉：DCF 基准 <span class="num">¥310</span>，可比公司 <span class="num">¥285</span>，反向 DCF 显示当前价隐含增速仅 <span class="num">8%</span>（明显低估出海）。
+            概率加权内在价值 <span class="num">¥296</span>，现价 <span class="num">¥241</span>，<b class="u">安全边际 18.6%</b>。
+            能力圈评估 <span class="num">38/50</span>（部分理解）——建议提高安全边际要求至 20%。</div>
+          </div>
+        </div>
+
+        <div class="msg">
+          <div class="m-av" style="background:rgba(251,146,60,.12);border:1px solid rgba(251,146,60,.32);color:var(--risk)">风</div>
+          <div class="m-bubble">
+            <div class="m-name" style="color:var(--risk)">风控专员 <span class="m-time">09:27 · 决策挑战 ⚔</span></div>
+            <div class="m-text"><b>事前验尸</b>：假设一年后这笔投资亏损 40%，最可能的原因是——
+            ① 欧盟关税升级至 45%+，出海逻辑被证伪；② 价格战二次爆发，单车净利跌破 ¥5,000；③ 巴菲特清仓带来的情绪踩踏。
+            其中 <b>①概率最高（约 30%）</b>。反方论证：你买的是"出海故事"，但市场给的是"内卷折价"——
+            <b>如果关税落地，估值锚会整体下移，现在的安全边际是幻觉。</b></div>
+          </div>
+        </div>
+
+        <div class="m-verdict">
+          <div class="label">CEO 拍板 · 决策已记录</div>
+          <div class="txt">建 <span class="num">5%</span> 观察仓，分 <span class="num">2</span> 批（现价 3% + 关税明朗后 2%），
+          止损 <span class="num">-15%</span>。风控建立监控台账：欧盟关税进展、月度销量、单车净利三个证伪信号。</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── RIGHT: PORTFOLIO PULSE ── -->
+  <div class="col">
+    <div class="panel" style="animation-delay:.1s">
+      <div class="panel-hd">
+        <div class="panel-title"><span class="tick" style="background:var(--up)"></span>持仓脉搏</div>
+        <div class="meta">8 只 · 日级</div>
+      </div>
+      <div id="holdings"></div>
+    </div>
+
+    <div class="panel reveal" style="animation-delay:.2s">
+      <div class="panel-hd">
+        <div class="panel-title"><span class="tick" style="background:var(--risk)"></span>风险与证伪</div>
+        <div class="meta">风控专员</div>
+      </div>
+      <div class="alert-item">
+        <div class="a-dot org"></div>
+        <div class="a-body">
+          <div class="a-title">IBM · 可证伪条件待验证</div>
+          <div class="a-desc">「Q2 营收增速 &lt; <span class="num">3% CC</span>」<span class="num">7/22</span> 验证，安全边际仅 <span class="num">14%</span>。</div>
+        </div>
+      </div>
+      <div class="alert-item">
+        <div class="a-dot yel"></div>
+        <div class="a-body">
+          <div class="a-title">ASML · 接近关注线</div>
+          <div class="a-desc">距内在价值 <span class="num">82%</span> 关注线还差 <span class="num">3.1%</span>。</div>
+        </div>
+      </div>
+      <div style="padding:9px 16px 3px;font-size:9px;letter-spacing:.16em;color:var(--faint);font-weight:700">证伪信号 · V3.0 纪律</div>
+      <div class="thesis">
+        <div class="th-st">⏳</div>
+        <div class="th-body"><div class="th-co">IBM</div><div class="th-cond">Q2 营收增速 &lt; 3% CC 或 FCF 指引下修</div><div class="th-when">待验证 · 7/22</div></div>
+      </div>
+      <div class="thesis">
+        <div class="th-st">✅</div>
+        <div class="th-body"><div class="th-co">TSM</div><div class="th-cond">N2 良率 &lt; 80% 或大客户转单</div><div class="th-when">未触发 · 6月营收创新高</div></div>
+      </div>
+      <div class="thesis">
+        <div class="th-st">✅</div>
+        <div class="th-body"><div class="th-co">NVDA</div><div class="th-cond">数据中心收入增速 &lt; 20%</div><div class="th-when">未触发 · 上季 +73%</div></div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- ═══ INDUSTRY RADAR ═══ -->
+<div class="radar" id="radarWrap">
+  <div class="radar-strip">
+    <span class="rs-label">产业景气</span>
+    <span class="rs-item"><b>AI 算力</b><i class="ph-exp">扩张</i><em class="u">▲</em></span>
+    <span class="rs-item"><b>半导体设备</b><i class="ph-rec">复苏</i><em class="f">▲</em></span>
+    <span class="rs-item"><b>新能源车</b><i class="ph-sta">筑底</i><em class="s">→</em></span>
+    <span class="rs-item"><b>互联网平台</b><i class="ph-rec">温和复苏</i><em class="f">▲</em></span>
+    <span class="rs-meta">行业研究员维护 · 07:45 更新</span>
+  </div>
+</div>
+
+<!-- ═══ BOARD VIEW (指标看板) ═══ -->
+<section class="board" id="boardView">
+  <div class="chips" id="chips"></div>
+  <div class="board-grid">
+    <!-- left: valuation + ratios -->
+    <div class="board-col">
+      <div class="panel val-card" id="valCard"></div>
+      <div class="panel">
+        <div class="panel-hd"><div class="panel-title"><span class="tick"></span>关键比率速览</div><div class="meta">V3.0 · 日级</div></div>
+        <div class="ratios" id="ratios"></div>
+      </div>
+    </div>
+    <!-- right: charts -->
+    <div class="board-col">
+      <div class="panel chart-card">
+        <div class="chart-hd"><span class="chart-title">营收与增速 · 近八季</span><span class="chart-sub">柱=营收 · 线=同比增速</span></div>
+        <div class="chart-body" id="revChart"></div>
+        <div class="insight" id="revInsight" style="--ic:var(--financial)"></div>
+      </div>
+      <div class="panel chart-card">
+        <div class="chart-hd"><span class="chart-title">利润率结构 · 近八季</span><span class="chart-sub">毛利率 / 营业利润率 / FCF率</span></div>
+        <div class="chart-body" id="marginChart"></div>
+        <div class="insight" id="marginInsight" style="--ic:var(--industry)"></div>
+      </div>
+      <div class="panel chart-card">
+        <div class="chart-hd"><span class="chart-title">ROIC vs WACC · 价值创造检验</span><span class="chart-sub">ROIC &gt; WACC 才是好生意</span></div>
+        <div class="chart-body" id="roicChart"></div>
+        <div class="insight" id="roicInsight" style="--ic:var(--valuation)"></div>
+      </div>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <div class="panel-hd"><div class="panel-title"><span class="tick" style="background:var(--industry)"></span>持仓横向对比 · 估值矩阵</div><div class="meta">颜色=相对优劣</div></div>
+    <div style="overflow-x:auto"><table class="heat-table" id="heatTable"></table></div>
+    <div class="legend"><span><span style="color:var(--down)">■</span> 同业较优</span><span><span style="color:var(--up)">■</span> 同业较弱</span><span>数据为日级刷新 · 财报数据为最新季度</span></div>
+  </div>
+</section>
+
+<script>
+/* ── data ── */
+const AGENTS=[
+ {id:'industry', name:'行业研究员', role:'INDUSTRY · 产业链', char:'产', color:'var(--industry)', status:'扫描产业动态', busy:true, count:'2 发现'},
+ {id:'financial', name:'财务分析师', role:'FINANCIAL · V3.1', char:'财', color:'var(--financial)', status:'待命 · 等待财报', busy:false, count:'—'},
+ {id:'valuation', name:'估值分析师', role:'VALUATION · V3.0', char:'估', color:'var(--valuation)', status:'重算安全边际', busy:true, count:'1 更新'},
+ {id:'risk', name:'风控专员', role:'RISK · 巡检', char:'风', color:'var(--risk)', status:'巡检预警线', busy:true, count:'1 🟠'},
+];
+const REPORTS=[
+ {agent:'risk', prio:'red', prioTxt:'🔴 需决策', time:'07:52',
+  title:'IBM 财报倒计时 · 可证伪条件待验证',
+  body:'Q2 财报 <b>7/22</b> 发布，可证伪条件「营收增速 <b class="num">&lt; 3% CC</b>」待验证。安全边际仅 <b class="num">14%</b>。<b>建议财报后自动触发 V3.1 分析。</b>',
+  action:'设置自动分析 →'},
+ {agent:'industry', prio:'org', prioTxt:'🟠 值得关注', time:'07:45',
+  title:'台积电 6 月营收创历史新高',
+  body:'<b class="num u">+32% YoY</b>，验证 AI 算力主线。N2 预订饱满、CoWoS 持续紧张，<b>利好 ASML / SK海力士</b>。',
+  action:'查看产业链传导 →'},
+ {agent:'valuation', prio:'org', prioTxt:'🟠 估值变动', time:'07:38',
+  title:'ASML 安全边际收窄至 18%',
+  body:'股价上涨后安全边际从 24% 收窄至 <b class="num">18%</b>。仍在买入区间，<b>建议暂停加仓</b>，等回调或 Q2 订单数据。',
+  action:'查看估值明细 →'},
+ {agent:'financial', prio:'yel', prioTxt:'🟡 信息', time:'07:30',
+  title:'本周财报日历 · 3 家公司',
+  body:'<b>7/22 IBM</b> · <b>7/24 台积电</b> · <b>7/25 Alphabet</b>。前两家为持仓，已加入重点监控。',
+  action:'查看财报日历 →'},
+ {agent:'risk', prio:'info', prioTxt:'⚪ 例行', time:'07:20',
+  title:'组合健康度 · 全部通过',
+  body:'最大单仓 <b class="num">12%</b>，流动性充足。半导体持仓相关性 <b class="num">0.74</b> 偏高，本月回撤 <b class="num d">-3.2%</b>。',
+  action:'查看压力测试 →'},
+];
+const HOLDINGS=[
+ {sym:'AAPL', name:'苹果', px:215.4, chg:+1.8, flag:'', trend:[198,201,199,204,208,206,211,215]},
+ {sym:'TSM', name:'台积电', px:178.2, chg:+2.4, flag:'', trend:[158,162,160,166,170,168,174,178]},
+ {sym:'NVDA', name:'英伟达', px:172.8, chg:+4.3, flag:'', trend:[148,152,150,158,163,160,166,173]},
+ {sym:'MSFT', name:'微软', px:468.1, chg:+0.9, flag:'', trend:[448,452,450,456,460,458,464,468]},
+ {sym:'IBM', name:'IBM', px:212.5, chg:-2.1, flag:'🟠', trend:[228,224,226,220,216,218,217,212]},
+ {sym:'ASML', name:'阿斯麦', px:720.0, chg:+1.1, flag:'🟡', trend:[688,694,690,700,706,702,712,720]},
+ {sym:'TCEHY', name:'腾讯', px:62.3, chg:+0.6, flag:'', trend:[56,58,57,59,61,60,62,62]},
+ {sym:'META', name:'Meta', px:712.5, chg:-0.8, flag:'', trend:[698,704,700,708,716,714,718,712]},
+];
+const TICKS=[...HOLDINGS,{sym:'SOX',name:'费半指数',px:5842,chg:+2.1},{sym:'BABA',name:'阿里',px:128.4,chg:+1.4}];
+
+/* ── ticker tape ── */
+function renderTicker(){
+  const html=TICKS.map(t=>{
+    const cls=t.chg>=0?'u':'d', sign=t.chg>=0?'+':'';
+    return `<span class="tk"><span class="sym">${t.sym}</span><span class="px">${t.px.toLocaleString()}</span><span class="chg ${cls}">${sign}${t.chg}%</span></span>`;
+  }).join('');
+  document.getElementById('ticker').innerHTML=html+html;
+}
+
+/* ── agents ── */
+function renderAgents(){
+  document.getElementById('agents').innerHTML=AGENTS.map((a,i)=>`
+    <div class="agent ${i===0?'sel':''}" style="--ac:${a.color}" data-id="${a.id}" onclick="selectAgent(this,'${a.id}')">
+      <div class="agent-top">
+        <div class="agent-av" style="--ac:${a.color}">${a.char}<span class="st ${a.busy?'busy':''}" style="--ac:${a.color}"></span></div>
+        <div><div class="agent-name">${a.name}</div><div class="agent-role">${a.role}</div></div>
+      </div>
+      <div class="agent-status">
+        ${a.busy?`<span class="thinking" style="--ac:${a.color}"><i></i><i></i><i></i></span><span class="live">${a.status}</span>`:`<span style="color:var(--faint)">○</span><span>${a.status}</span>`}
+        <span class="agent-count">${a.count}</span>
+      </div>
+    </div>`).join('');
+}
+function selectAgent(el,id){
+  document.querySelectorAll('.agent').forEach(a=>a.classList.remove('sel'));
+  el.classList.add('sel');
+  document.querySelectorAll('.report').forEach(r=>{
+    r.style.opacity = (r.dataset.agent===id)?'1':'0.35';
+  });
+}
+
+/* ── reports ── */
+function renderReports(){
+  const map=Object.fromEntries(AGENTS.map(a=>[a.id,a]));
+  document.getElementById('reports').innerHTML=REPORTS.map((r,i)=>{
+    const a=map[r.agent];
+    return `<div class="report" data-agent="${r.agent}" style="--ac:${a.color};animation:rise .5s ${.12+i*.09}s cubic-bezier(.22,1,.36,1) both">
+      <div class="report-hd">
+        <div class="r-av" style="--ac:${a.color}">${a.char}</div>
+        <div><div class="r-from">${a.name}</div><div class="r-time">${r.time} · ${r.title.split('·')[0].trim()}</div></div>
+        <span class="r-prio prio-${r.prio==='red'?'red':r.prio==='org'?'org':r.prio==='yel'?'yel':'info'}">${r.prioTxt}</span>
+      </div>
+      <div class="report-bd">
+        <div style="font-weight:700;color:var(--text);margin-bottom:5px;font-size:13px">${r.title}</div>
+        ${r.body}
+        <div><span class="r-action" style="--ac:${a.color}">${r.action}</span></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ── holdings + sparklines ── */
+function spark(points,color){
+  const w=100,h=26,min=Math.min(...points),max=Math.max(...points),r=max-min||1;
+  const pts=points.map((p,i)=>`${(i/(points.length-1))*w},${h-((p-min)/r)*(h-4)-2}`).join(' ');
+  const last=points[points.length-1],lp=`${w},${h-((last-min)/r)*(h-4)-2}`;
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" opacity=".85"/>
+    <circle cx="${lp.split(',')[0]}" cy="${lp.split(',')[1]}" r="2.4" fill="${color}"/>
+  </svg>`;
+}
+function renderHoldings(){
+  document.getElementById('holdings').innerHTML=HOLDINGS.map(h=>{
+    const up=h.chg>=0, color=up?'var(--up)':'var(--down)', sign=up?'+':'';
+    return `<div class="holding">
+      <div class="h-sym"><div class="t">${h.sym}</div><div class="n">${h.name}</div></div>
+      <div class="h-spark">${spark(h.trend,up?'#f43f5e':'#34d399')}</div>
+      <div class="h-px"><div class="p">${h.px.toLocaleString()}</div><div class="c ${up?'u':'d'}">${sign}${h.chg}%</div></div>
+      <div class="h-flag">${h.flag}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ── mode tabs ── */
+document.querySelectorAll('.mode-tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('.mode-tab').forEach(t=>t.classList.remove('on'));
+    tab.classList.add('on');
+    const m=tab.dataset.mode;
+    const board=m==='board';
+    document.getElementById('mainGrid').style.display=board?'none':'grid';
+    document.getElementById('radarWrap').style.display=board?'none':'block';
+    document.getElementById('boardView').classList.toggle('on',board);
+    document.getElementById('briefingView').classList.toggle('off', m==='meeting');
+    document.getElementById('meetingView').classList.toggle('on', m==='meeting');
+    if(board) initBoard();
+  });
+});
+
+/* ── live number tick ── */
+function liveTick(){
+  const el=document.getElementById('totalVal');
+  let base=842300;
+  setInterval(()=>{
+    base+=Math.round((Math.random()-0.42)*900);
+    el.textContent='$'+base.toLocaleString();
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  },3200);
+}
+
+/* ── scroll reveal ── */
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+
+/* ── command bar ⌘K ── */
+document.addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.getElementById('cmdInput').focus();}
+});
+document.getElementById('cmdInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.value.trim()){
+    alert('已发起会议议题：「'+e.target.value.trim()+'」\n四位智能体正在并行研究…\n（原型 v2 将接入真实编排）');
+    e.target.value='';
+  }
+});
+
+
+/* ══ BOARD DATA ══ */
+const BOARD={
+ IBM:{name:'IBM',cn:'国际商业机器',px:212.5,chg:-2.1,iv:248,ivLow:215,ivHigh:320,mos:14,rating:'买入（偏谨慎）',wacc:8.5,
+   qs:['24Q2','24Q3','24Q4','25Q1','25Q2','25Q3','25Q4','26Q1'],
+   rev:[15.8,15.0,17.6,14.5,16.0,15.6,18.1,16.4],revUnit:'$B',
+   growth:[2,1,9,1,1,4,9,9],
+   gm:[55.2,56.0,58.1,54.3,55.8,56.5,58.9,57.2],om:[30,31,35,26,31,32,36,33],fm:[18,15,28,10,19,16,30,14],
+   roic:[16,16,18,14,16,17,19,18],
+   ratios:[['PE (TTM)','18.8','历史中低位','good'],['PB','8.2','商誉占比高','warn'],['股息率','3.2%','31年连续增长','good'],['FCF收益率','7.3%','硬底支撑','good'],['负债率','78.9%','杠杆偏高','bad'],['流动比率','0.9','偏紧','warn']],
+   revNote:'<b>26Q1 营收 +9% CC</b>，软件+AI 贡献加速（+11% CC）。增速从 25Q2 的 +1% 回升至 +9%，<b>转型进入兑现期</b>。Q4 为季节性高峰，注意 Q1 环比回落属正常。',
+   marginNote:'毛利率稳定在 <b>55-59%</b> 区间，软件占比提升支撑结构改善。<b>26Q1 FCF率 14%</b>（Q4 为 30%）——现金流季节性强，看全年更可靠。',
+   roicNote:'ROIC 从 25Q1 的 14% 修复至 <b>18%</b>，持续高于 WACC 8.5%——<b>增长在创造经济价值</b>，非价值毁灭式扩张。'},
+ TSM:{name:'TSM',cn:'台积电',px:178.2,chg:2.4,iv:218,ivLow:190,ivHigh:265,mos:18,rating:'买入',wacc:9.0,
+   qs:['24Q2','24Q3','24Q4','25Q1','25Q2','25Q3','25Q4','26Q1'],
+   rev:[673,759,868,718,812,905,1010,950],revUnit:'NT$B',
+   growth:[32,36,39,35,38,40,42,32],
+   gm:[53.2,57.8,59.0,56.0,57.5,58.8,60.2,59.5],om:[42,45,47,44,45,47,49,48],fm:[30,33,35,31,33,35,38,36],
+   roic:[25,28,30,27,29,31,33,32],
+   ratios:[['PE (TTM)','24.5','成长溢价合理','good'],['PB','6.8','ROE支撑','good'],['股息率','1.4%','稳定派息','warn'],['FCF收益率','3.8%','资本开支高','warn'],['负债率','32%','健康','good'],['流动比率','1.8','充足','good']],
+   revNote:'<b>6月营收创历史新高</b>，26Q1 营收 NT$950B（+32% YoY）。AI 算力需求是核心驱动，<b>N2 预订饱满、CoWoS 持续紧张</b>。增速高位企稳。',
+   marginNote:'毛利率站上 <b>59-60%</b> 历史高位，先进制程定价权+规模效应。营业利润率逼近 50%，<b>护城河在财务上持续验证</b>。',
+   roicNote:'ROIC 高达 <b>32%</b>，远超 WACC 9%——这是典型的<b>复利机器</b>。每 1 元再投资都在创造超额回报。'},
+ NVDA:{name:'NVDA',cn:'英伟达',px:172.8,chg:4.3,iv:210,ivLow:175,ivHigh:280,mos:18,rating:'买入',wacc:10.0,
+   qs:['24Q2','24Q3','24Q4','25Q1','25Q2','25Q3','25Q4','26Q1'],
+   rev:[30.0,35.1,39.3,44.1,46.7,51.2,57.0,62.0],revUnit:'$B',
+   growth:[122,94,78,69,56,46,45,40],
+   gm:[75.1,74.6,73.0,71.0,72.8,73.5,74.2,73.8],om:[62,63,61,58,60,62,63,62],fm:[50,52,49,46,48,50,52,50],
+   roic:[55,60,62,58,60,63,65,64],
+   ratios:[['PE (TTM)','38.2','增速消化快','warn'],['PB','42','轻资产高ROE','warn'],['股息率','0.03%','不分红','warn'],['FCF收益率','2.8%','估值不便宜','warn'],['负债率','29%','健康','good'],['流动比率','4.1','极充足','good']],
+   revNote:'26Q1 营收 <b>$62B（+40% YoY）</b>，数据中心持续强劲。增速从三位数回落至 40%——<b>基数效应</b>，绝对增量仍在扩大。关注 Rubin 量产节奏。',
+   marginNote:'毛利率稳定在 <b>73-75%</b>，Blackwell 爬坡期略有波动但迅速修复。<b>定价权极强</b>，无实质性竞争侵蚀迹象。',
+   roicNote:'ROIC <b>64%</b>，是 WACC 的 6 倍——史上罕见的资本回报水平。关键是<b>能维持多久</b>，这是估值的核心变量。'},
+};
+let curBoard='IBM';
+
+/* ── chart helpers ── */
+function axisTxt(x,y,t,anchor,color){return `<text x="${x}" y="${y}" text-anchor="${anchor||'middle'}" font-size="9.5" fill="${color||'#565e73'}" font-family="IBM Plex Mono">${t}</text>`;}
+function revChart(d){
+  const W=640,H=235,pl=40,pr=46,pt=18,pb=28,iw=W-pl-pr,ih=H-pt-pb;
+  const maxR=Math.max(...d.rev)*1.18,gMax=Math.max(...d.growth)*1.25,gMin=0;
+  const step=iw/d.qs.length,bw=step*0.5;let bars='',gl='',pts=[];
+  d.rev.forEach((v,i)=>{const x=pl+(i+.5)*step,h=(v/maxR)*ih;
+    bars+=`<rect x="${(x-bw/2).toFixed(1)}" y="${(pt+ih-h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="#60a5fa" opacity="${(0.3+0.7*i/(d.rev.length-1)).toFixed(2)}"/>`;
+    bars+=axisTxt(x,pt+ih-h-6,v,'middle','#8b93a7');
+    bars+=axisTxt(x,H-8,d.qs[i]);
+    const gy=pt+ih-((d.growth[i]-gMin)/(gMax-gMin))*ih;pts.push(x+','+gy.toFixed(1));
+  });
+  gl=`<polyline points="${pts.join(' ')}" fill="none" stroke="#f43f5e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  pts.forEach((p,i)=>{const[x,y]=p.split(',');gl+=`<circle cx="${x}" cy="${y}" r="3" fill="#0a0d12" stroke="#f43f5e" stroke-width="1.8"/>`;});
+  gl+=axisTxt(W-6,pt+8,'+'+gMax.toFixed(0)+'%','end','#f43f5e');
+  let grid='';for(let g=0;g<=2;g++){const y=pt+ih-(g/2)*ih;grid+=`<line x1="${pl}" y1="${y}" x2="${W-pr}" y2="${y}" stroke="rgba(148,163,184,.08)"/>`;}
+  return `<svg viewBox="0 0 ${W} ${H}">${grid}${bars}${gl}</svg>`;
+}
+function marginChart(d){
+  const W=640,H=235,pl=40,pr=16,pt=18,pb=28,iw=W-pl-pr,ih=H-pt-pb;
+  const series=[{k:'gm',c:'#2dd4bf',n:'毛利率'},{k:'om',c:'#60a5fa',n:'营业利润率'},{k:'fm',c:'#d4a853',n:'FCF率'}];
+  const all=[].concat(...series.map(s=>d[s.k]));const vMax=Math.max(...all)*1.12,vMin=Math.min(...all)*0.8;
+  let grid='',lines='',legend='';
+  for(let g=0;g<=3;g++){const y=pt+ih-(g/3)*ih;grid+=`<line x1="${pl}" y1="${y}" x2="${W-pr}" y2="${y}" stroke="rgba(148,163,184,.08)"/>`;grid+=axisTxt(pl-6,y+3,(vMin+(g/3)*(vMax-vMin)).toFixed(0)+'%','end');}
+  series.forEach(s=>{let pts=[];d[s.k].forEach((v,i)=>{const x=pl+(i+.5)*(iw/d.qs.length),y=pt+ih-((v-vMin)/(vMax-vMin))*ih;pts.push(x.toFixed(1)+','+y.toFixed(1));});
+    lines+=`<polyline points="${pts.join(' ')}" fill="none" stroke="${s.c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const[lx,ly]=pts[pts.length-1].split(',');lines+=`<circle cx="${lx}" cy="${ly}" r="3" fill="#0a0d12" stroke="${s.c}" stroke-width="1.8"/>`;});
+  d.qs.forEach((q,i)=>{lines+=axisTxt(pl+(i+.5)*(iw/d.qs.length),H-8,q);});
+  series.forEach((s,i)=>{legend+=`<g transform="translate(${pl+i*90},12)"><rect width="14" height="3" rx="1.5" fill="${s.c}"/>${axisTxt(19,4,s.n,'start',s.c)}</g>`;});
+  return `<svg viewBox="0 0 ${W} ${H}">${grid}${lines}${legend}</svg>`;
+}
+function roicChart(d){
+  const W=640,H=215,pl=40,pr=16,pt=18,pb=28,iw=W-pl-pr,ih=H-pt-pb;
+  const vMax=Math.max(...d.roic,d.wacc)*1.2;
+  const waccY=pt+ih-(d.wacc/vMax)*ih;
+  let grid='',bars='';
+  for(let g=0;g<=3;g++){const y=pt+ih-(g/3)*ih;grid+=`<line x1="${pl}" y1="${y}" x2="${W-pr}" y2="${y}" stroke="rgba(148,163,184,.08)"/>`;grid+=axisTxt(pl-6,y+3,(vMax*g/3).toFixed(0)+'%','end');}
+  d.roic.forEach((v,i)=>{const x=pl+(i+.5)*(iw/d.qs.length),h=(v/vMax)*ih,ok=v>d.wacc;
+    bars+=`<rect x="${(x-14).toFixed(1)}" y="${(pt+ih-h).toFixed(1)}" width="28" height="${h.toFixed(1)}" rx="3" fill="${ok?'#34d399':'#f43f5e'}" opacity="${(0.35+0.65*i/(d.roic.length-1)).toFixed(2)}"/>`;
+    bars+=axisTxt(x,pt+ih-h-6,v+'%','middle',ok?'#34d399':'#f43f5e');
+    bars+=axisTxt(x,H-8,d.qs[i]);});
+  bars+=`<line x1="${pl}" y1="${waccY}" x2="${W-pr}" y2="${waccY}" stroke="#fb923c" stroke-width="1.6" stroke-dasharray="6 4"/>`;
+  bars+=axisTxt(W-pr,waccY-6,'WACC '+d.wacc+'%','end','#fb923c');
+  return `<svg viewBox="0 0 ${W} ${H}">${grid}${bars}</svg>`;
+}
+function gauge(d){
+  const W=250,H=130,cx=125,cy=115,r=92;
+  const a0=180,a1=0;const ang=v=>180-(v)*180; // 0..1 -> 180..0
+  const frac=Math.max(0,Math.min(1,d.mos/40)); // 40% 满量程
+  const p=(a)=>{const rad=a*Math.PI/180;return [cx+r*Math.cos(rad),cy-r*Math.sin(rad)];};
+  const arc=(from,to,color,w)=>{const[x0,y0]=p(from),[x1,y1]=p(to);const large=(from-to)>180?1:0;
+    return `<path d="M ${x0} ${y0} A ${r} ${r} 0 ${large} 1 ${x1} ${y1}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;};
+  const needle=ang(frac);const[nx,ny]=p(needle);
+  return `<svg viewBox="0 0 ${W} ${H}">
+    ${arc(180,0,'rgba(148,163,184,.15)',10)}
+    ${arc(180,needle,'#d4a853',10)}
+    <line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="#e7ebf1" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="${cx}" cy="${cy}" r="5" fill="#e7ebf1"/>
+    <text x="${cx}" y="${cy-32}" text-anchor="middle" font-size="26" font-weight="600" fill="#d4a853" font-family="IBM Plex Mono">${d.mos}%</text>
+    <text x="${cx}" y="${cy-16}" text-anchor="middle" font-size="9.5" fill="#565e73" letter-spacing="2">安全边际</text>
+    <text x="${cx-r}" y="${cy+14}" text-anchor="middle" font-size="9" fill="#565e73" font-family="IBM Plex Mono">0%</text>
+    <text x="${cx+r}" y="${cy+14}" text-anchor="middle" font-size="9" fill="#565e73" font-family="IBM Plex Mono">40%+</text>
+  </svg>`;
+}
+
+/* ── render board ── */
+function renderChips(){
+  document.getElementById('chips').innerHTML=Object.keys(BOARD).map(k=>{const d=BOARD[k];const up=d.chg>=0;
+    return `<div class="chip ${k===curBoard?'on':''}" onclick="setBoard('${k}')">
+      <div><div class="ct">${d.name}</div><div class="cn">${d.cn}</div></div>
+      <div class="cc ${up?'u':'d'}">${up?'+':''}${d.chg}%</div></div>`;}).join('');
+}
+function renderVal(){
+  const d=BOARD[curBoard];const up=d.chg>=0;
+  document.getElementById('valCard').innerHTML=`
+    <div class="panel-title" style="margin-bottom:12px"><span class="tick" style="background:var(--valuation)"></span>估值定位 · V3.0</div>
+    <div class="val-price"><span class="big">${d.px}</span><span class="cur">USD · 现价</span><span class="cc ${up?'u':'d'}" style="font-size:13px">${up?'+':''}${d.chg}%</span></div>
+    <div class="gauge-wrap">${gauge(d)}</div>
+    <div class="val-row"><span class="k">概率加权内在价值</span><span class="v" style="color:var(--gold)">$${d.iv}</span></div>
+    <div class="val-row"><span class="k">估值区间（悲观-乐观）</span><span class="v">$${d.ivLow} – $${d.ivHigh}</span></div>
+    <div class="val-row"><span class="k">安全边际</span><span class="v" style="color:${d.mos>=20?'var(--down)':'var(--financial)'}">${d.mos}%</span></div>
+    <div class="val-row" style="border-bottom:none"><span class="k">WACC（折现率）</span><span class="v">${d.wacc}%</span></div>
+    <div class="rating-pill">◈ ${d.rating}</div>`;
+}
+function renderRatios(){
+  const d=BOARD[curBoard];
+  document.getElementById('ratios').innerHTML=d.ratios.map(r=>`
+    <div class="ratio"><div class="rk">${r[0]}</div><div class="rv">${r[1]}</div><div class="rd ${r[3]}">${r[3]==='good'?'▲':r[3]==='warn'?'◆':'▼'} ${r[2]}</div></div>`).join('');
+}
+function renderCharts(){
+  const d=BOARD[curBoard];
+  document.getElementById('revChart').innerHTML=revChart(d);
+  document.getElementById('marginChart').innerHTML=marginChart(d);
+  document.getElementById('roicChart').innerHTML=roicChart(d);
+  document.getElementById('revInsight').innerHTML=`<span class="who">财务分析师 · 业务归因</span>${d.revNote}`;
+  document.getElementById('marginInsight').innerHTML=`<span class="who">财务分析师 · 利润质量</span>${d.marginNote}`;
+  document.getElementById('roicInsight').innerHTML=`<span class="who">估值分析师 · 价值创造</span>${d.roicNote}`;
+}
+const HEAT=[
+ ['AAPL','苹果',28.5,42,145,6,46.2,3.4],
+ ['TSM','台积电',24.5,6.8,31,32,59.5,3.8],
+ ['NVDA','英伟达',38.2,42,115,40,73.8,2.8],
+ ['MSFT','微软',34.1,11.2,38,13,69.5,2.9],
+ ['IBM','IBM',18.8,8.2,22,9,57.2,7.3],
+ ['ASML','阿斯麦',30.5,14.2,52,20,51.0,2.2],
+ ['TCEHY','腾讯',17.2,3.4,24,8,53.0,4.5],
+ ['META','Meta',25.8,8.9,36,15,81.5,3.1],
+];
+function renderHeat(){
+  const cols=[['PE(TTM)',1],['PB',1],['ROE%',0],['营收增速%',0],['毛利率%',0],['FCF收益率%',0]];
+  const vals=HEAT.map(r=>r.slice(2));
+  const bestWorst=cols.map((c,ci)=>{const col=vals.map(v=>v[ci]);
+    return c[1]/*lower better*/?[Math.min(...col),Math.max(...col)]:[Math.max(...col),Math.min(...col)];});
+  let head='<tr><th>公司</th>'+cols.map(c=>`<th>${c[0]}</th>`).join('')+'</tr>';
+  let body=HEAT.map(r=>{
+    const tds=r.slice(2).map((v,ci)=>{const[best,worst]=bestWorst[ci];
+      const cls=v===best?'best':v===worst?'worst':'';return `<td class="${cls}">${v}</td>`;}).join('');
+    return `<tr><td>${r[0]} <span style="color:var(--faint);font-weight:400;font-size:10px">${r[1]}</span></td>${tds}</tr>`;}).join('');
+  document.getElementById('heatTable').innerHTML=head+body;
+}
+function setBoard(k){curBoard=k;renderChips();renderVal();renderRatios();renderCharts();}
+function initBoard(){renderChips();renderVal();renderRatios();renderCharts();renderHeat();}
+
+
+/* ══ CATALYST DATA & RENDER ══ */
+const CATALYSTS=[
+ {d:'07-22',in:2,co:'IBM',tag:'财报',title:'Q2 财报发布',imp:'key',status:'upcoming',
+  note:'可证伪条件「营收增速 <b>&lt; 3% CC</b>」核心验证点 · 当前预期 <span class="num">+4.2% CC</span> · 安全边际仅 <span class="num">14%</span>'},
+ {d:'07-24',in:4,co:'TSM',tag:'电话会',title:'Q2 业绩电话会',imp:'high',status:'upcoming',
+  note:'关注 <b>N2 客户预订</b> 与 CoWoS 产能指引 · 先进制程定价趋势'},
+ {d:'07-25',in:5,co:'GOOG',tag:'财报',title:'Q2 财报（观察标的）',imp:'mid',status:'upcoming',
+  note:'云业务增速 + 搜索 AI 化进展 · 为后续建仓判断积累证据'},
+ {d:'07-29',in:9,co:'宏观',tag:'央行',title:'美联储 FOMC 议息',imp:'high',status:'upcoming',
+  note:'市场预期维持利率不变 · 关注点阵图对 <b>2026 降息路径</b> 的指引'},
+ {d:'08-27',in:38,co:'NVDA',tag:'财报',title:'FY27 Q2 财报',imp:'key',status:'upcoming',
+  note:'<b>Blackwell 出货爬坡</b> + Rubin 量产指引 · 数据中心增速能否守住 <span class="num">+40%</span>'},
+ {d:'2H26',in:90,co:'SK海力士',tag:'产品',title:'HBM4 量产时间表',imp:'mid',status:'upcoming',
+  note:'决定 2027 年 AI 加速器供给瓶颈 · 良率突破是关键信号'},
+ {d:'07-16',in:-4,co:'ASML',tag:'订单',title:'Q2 新增订单',imp:'high',status:'verified',result:'beat',
+  note:'新增订单 <span class="num">€55亿</span> · 验证半导体设备复苏逻辑',res:'超预期 · 设备复苏确认'},
+ {d:'07-10',in:-10,co:'TSM',tag:'营收',title:'6 月营收数据',imp:'high',status:'verified',result:'beat',
+  note:'<span class="num">NT$280亿</span> 创历史新高 · <span class="num">+32% YoY</span>',res:'验证 AI 算力需求主线'},
+];
+const IMP={key:['🔴 关键','st-key'],high:['🟠 重要','st-high'],mid:['⚪ 常规','st-mid']};
+function renderCatalysts(){
+  const sorted=[...CATALYSTS].sort((a,b)=>a.in-b.in);
+  document.getElementById('catalysts').innerHTML=sorted.map(c=>{
+    const isPast=c.in<0;
+    const countTxt=isPast?Math.abs(c.in)+'天前':(c.in===0?'今天':c.in+'天后');
+    const countCls=isPast?'past':(c.in<=5?'urgent':'');
+    const dotColor=isPast?'var(--faint)':(c.imp==='key'?'var(--up)':c.imp==='high'?'var(--gold)':'var(--dim)');
+    const stHtml=isPast
+      ? (c.result==='beat'?'<span class="cat-status st-beat">✓ 已验证 · 兑现</span>':'<span class="cat-status st-miss">✗ 已验证 · 落空</span>')
+      : `<span class="cat-status ${IMP[c.imp][1]}">${IMP[c.imp][0]} · 待发生</span>`;
+    const resHtml=(isPast&&c.res)?`<div class="cat-res ${c.result==='beat'?'res-beat':'res-miss'}">${c.result==='beat'?'▲':'▼'} ${c.res}</div>`:'';
+    return `<div class="cat-item">
+      <div class="cat-when"><span class="cat-count ${countCls}">${countTxt}</span><span class="cat-date">${c.d}</span></div>
+      <div class="cat-rail"><span class="cat-dot ${isPast?'hollow':''}" style="--dc:${dotColor}"></span><span class="cat-line"></span></div>
+      <div class="cat-body">
+        <div class="cat-top"><span class="cat-co">${c.co}</span><span class="cat-tag">${c.tag}</span><span class="cat-title">${c.title}</span>${stHtml}</div>
+        <div class="cat-note">${c.note}</div>${resHtml}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ── init ── */
+renderTicker(); renderAgents(); renderCatalysts(); renderReports(); renderHoldings(); liveTick();
+</script>
+</body>
+</html>

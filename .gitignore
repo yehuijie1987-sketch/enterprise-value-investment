@@ -1,0 +1,33 @@
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 备份文件
+*.bak
+*.backup
+*~
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node
+node_modules/
+.next/
+dist/
+
+# 数据与运行时
+data/*.db
+*.log
+.env
+
+# 临时
+tmp/
+.tmp/
