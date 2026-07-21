@@ -366,6 +366,14 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 .board{display:none;position:relative;z-index:5;padding:16px 24px 30px}
 .board.on{display:block}
 .chips{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:16px}
+.chips.collapsed{max-height:50px;overflow:hidden}
+.chips-toggle{
+  display:inline-flex;align-items:center;gap:6px;margin:-6px 0 16px;
+  background:none;border:1px solid var(--line-strong);border-radius:8px;
+  color:var(--dim);font-size:11px;font-family:var(--mono);padding:5px 14px;cursor:pointer;
+  transition:all .2s;letter-spacing:.03em;
+}
+.chips-toggle:hover{color:var(--gold);border-color:var(--gold);transform:translateY(-1px)}
 .chip{
   display:flex;align-items:center;gap:9px;padding:8px 15px;border-radius:9px;cursor:pointer;
   border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(8px);
@@ -765,7 +773,8 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 
 <!-- ═══ BOARD VIEW (指标看板) ═══ -->
 <section class="board" id="boardView">
-  <div class="chips" id="chips"></div>
+  <div class="chips collapsed" id="chips"></div>
+  <button class="chips-toggle" id="chipsToggle" onclick="toggleChips()"></button>
   <div class="board-grid">
     <!-- left: valuation + ratios -->
     <div class="board-col">
@@ -1125,10 +1134,22 @@ function gauge(d){
 
 /* ── render board ── */
 function renderChips(){
-  document.getElementById('chips').innerHTML=Object.keys(BOARD).map(k=>{const d=BOARD[k];const up=d.chg>=0;
+  const keys=Object.keys(BOARD);
+  document.getElementById('chips').innerHTML=keys.map(k=>{const d=BOARD[k];const up=d.chg>=0;
     return `<div class="chip ${k===curBoard?'on':''}" onclick="setBoard('${k}')">
       <div><div class="ct">${d.name}</div><div class="cn">${d.cn}</div></div>
       <div class="cc ${up?'u':'d'}">${up?'+':''}${d.chg}%</div></div>`;}).join('');
+  updateChipsToggle(keys.length);
+}
+function updateChipsToggle(n){
+  const el=document.getElementById('chipsToggle');
+  if(!el) return;
+  const collapsed=document.getElementById('chips').classList.contains('collapsed');
+  el.textContent=collapsed?('展开全部 '+n+' 家 ▾'):'收起 ▴';
+}
+function toggleChips(){
+  document.getElementById('chips').classList.toggle('collapsed');
+  updateChipsToggle(Object.keys(BOARD).length);
 }
 function renderVal(){
   const d=BOARD[curBoard];const chg=d.chg||0;const up=chg>=0;const cur=d.cur||'USD';
