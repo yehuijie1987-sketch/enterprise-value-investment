@@ -1013,37 +1013,48 @@ document.getElementById('cmdInput').addEventListener('focus',()=>{document.getEl
 
 
 /* ══ BOARD DATA ══ */
-const BOARD={
- IBM:{name:'IBM',cn:'国际商业机器',px:212.5,chg:-2.1,iv:248,ivLow:215,ivHigh:320,mos:14,rating:'买入（偏谨慎）',wacc:8.5,
-   qs:['24Q2','24Q3','24Q4','25Q1','25Q2','25Q3','25Q4','26Q1'],
-   rev:[15.8,15.0,17.6,14.5,16.0,15.6,18.1,16.4],revUnit:'$B',
-   growth:[2,1,9,1,1,4,9,9],
-   gm:[55.2,56.0,58.1,54.3,55.8,56.5,58.9,57.2],om:[30,31,35,26,31,32,36,33],fm:[18,15,28,10,19,16,30,14],
-   roic:[16,16,18,14,16,17,19,18],
-   ratios:[['PE (TTM)','18.8','历史中低位','good'],['PB','8.2','商誉占比高','warn'],['股息率','3.2%','31年连续增长','good'],['FCF收益率','7.3%','硬底支撑','good'],['负债率','78.9%','杠杆偏高','bad'],['流动比率','0.9','偏紧','warn']],
-   revNote:'<b>26Q1 营收 +9% CC</b>，软件+AI 贡献加速（+11% CC）。增速从 25Q2 的 +1% 回升至 +9%，<b>转型进入兑现期</b>。Q4 为季节性高峰，注意 Q1 环比回落属正常。',
-   marginNote:'毛利率稳定在 <b>55-59%</b> 区间，软件占比提升支撑结构改善。<b>26Q1 FCF率 14%</b>（Q4 为 30%）——现金流季节性强，看全年更可靠。',
-   roicNote:'ROIC 从 25Q1 的 14% 修复至 <b>18%</b>，持续高于 WACC 8.5%——<b>增长在创造经济价值</b>，非价值毁灭式扩张。'},
- TSM:{name:'TSM',cn:'台积电',px:178.2,chg:2.4,iv:218,ivLow:190,ivHigh:265,mos:18,rating:'买入',wacc:9.0,
-   qs:['24Q2','24Q3','24Q4','25Q1','25Q2','25Q3','25Q4','26Q1'],
-   rev:[673,759,868,718,812,905,1010,950],revUnit:'NT$B',
-   growth:[32,36,39,35,38,40,42,32],
-   gm:[53.2,57.8,59.0,56.0,57.5,58.8,60.2,59.5],om:[42,45,47,44,45,47,49,48],fm:[30,33,35,31,33,35,38,36],
-   roic:[25,28,30,27,29,31,33,32],
-   ratios:[['PE (TTM)','24.5','成长溢价合理','good'],['PB','6.8','ROE支撑','good'],['股息率','1.4%','稳定派息','warn'],['FCF收益率','3.8%','资本开支高','warn'],['负债率','32%','健康','good'],['流动比率','1.8','充足','good']],
-   revNote:'<b>6月营收创历史新高</b>，26Q1 营收 NT$950B（+32% YoY）。AI 算力需求是核心驱动，<b>N2 预订饱满、CoWoS 持续紧张</b>。增速高位企稳。',
-   marginNote:'毛利率站上 <b>59-60%</b> 历史高位，先进制程定价权+规模效应。营业利润率逼近 50%，<b>护城河在财务上持续验证</b>。',
-   roicNote:'ROIC 高达 <b>32%</b>，远超 WACC 9%——这是典型的<b>复利机器</b>。每 1 元再投资都在创造超额回报。'},
- NVDA:{name:'NVDA',cn:'英伟达',px:172.8,chg:4.3,iv:210,ivLow:175,ivHigh:280,mos:18,rating:'买入',wacc:10.0,
-   qs:['24Q2','24Q3','24Q4','25Q1','25Q2','25Q3','25Q4','26Q1'],
-   rev:[30.0,35.1,39.3,44.1,46.7,51.2,57.0,62.0],revUnit:'$B',
-   growth:[122,94,78,69,56,46,45,40],
-   gm:[75.1,74.6,73.0,71.0,72.8,73.5,74.2,73.8],om:[62,63,61,58,60,62,63,62],fm:[50,52,49,46,48,50,52,50],
-   roic:[55,60,62,58,60,63,65,64],
-   ratios:[['PE (TTM)','38.2','增速消化快','warn'],['PB','42','轻资产高ROE','warn'],['股息率','0.03%','不分红','warn'],['FCF收益率','2.8%','估值不便宜','warn'],['负债率','29%','健康','good'],['流动比率','4.1','极充足','good']],
-   revNote:'26Q1 营收 <b>$62B（+40% YoY）</b>，数据中心持续强劲。增速从三位数回落至 40%——<b>基数效应</b>，绝对增量仍在扩大。关注 Rubin 量产节奏。',
-   marginNote:'毛利率稳定在 <b>73-75%</b>，Blackwell 爬坡期略有波动但迅速修复。<b>定价权极强</b>，无实质性竞争侵蚀迹象。',
-   roicNote:'ROIC <b>64%</b>，是 WACC 的 6 倍——史上罕见的资本回报水平。关键是<b>能维持多久</b>，这是估值的核心变量。'},
+// V3.0 估值叠加（来自分析报告，非数据层；将来从 reports 表读取）
+const V30_OVERLAY={
+ IBM:  {iv:248, ivLow:215, ivHigh:320, mos:14, rating:'买入（偏谨慎）', wacc:8.5, cur:'USD'},
+ TSM:  {iv:218, ivLow:190, ivHigh:265, mos:18, rating:'买入', wacc:9.0, cur:'USD'},
+ ASML: {iv:846, ivLow:449, ivHigh:1324, mos:-45, rating:'减持（高估）/观察', wacc:9.5, cur:'EUR'},
+ NVDA: {iv:210, ivLow:175, ivHigh:280, mos:18, rating:'买入', wacc:10.0, cur:'USD'},
+ TCEHY:{iv:null, ivLow:null, ivHigh:null, mos:null, rating:'待分析', wacc:null, cur:'USD'},
+};
+let BOARD={};
+function _r(v,d){return v==null?null:+(+v).toFixed(d==null?1:d);}
+function buildRatios(f){
+  const st=(v,lo,hi)=>v==null?'warn':(v>=lo&&v<=hi?'good':'warn');
+  return [
+    ['PE (TTM)', f.pe_ttm==null?'—':_r(f.pe_ttm,1), f.pe_ttm==null?'ADR数据缺失':(f.pe_ttm<25?'估值偏低':'估值偏高'), f.pe_ttm==null?'warn':(f.pe_ttm<25?'good':'warn')],
+    ['PB', f.pb==null?'—':_r(f.pb,1), f.pb==null?'数据缺失':'市净率(重算)', st(f.pb,0,40)],
+    ['ROE', f.roe==null?'—':_r(f.roe,1)+'%', f.roe==null?'数据缺失':'净资产收益率(重算)', st(f.roe,15,80)],
+    ['毛利率', f.gross_margin==null?'—':_r(f.gross_margin,1)+'%', '盈利能力', st(f.gross_margin,40,100)],
+    ['净利率', f.net_margin==null?'—':_r(f.net_margin,1)+'%', '盈利质量', st(f.net_margin,10,100)],
+    ['市值', f.market_cap==null?'—':(f.market_cap/1e9).toFixed(0)+'B', (f.currency||'')+' · 实时', 'good'],
+  ];
+}
+async function loadBoard(){
+  const facts=await (await fetch('/api/facts')).json();
+  for(const f of facts){
+    let fin=[]; try{ fin=await (await fetch('/api/financials/'+f.ticker)).json(); }catch(e){}
+    const valid=fin.filter(q=>q.revenue!=null);
+    const o=V30_OVERLAY[f.ticker]||{};
+    const rev=valid.map(q=>+(q.revenue/1e8).toFixed(1));
+    const growth=rev.map((v,idx)=> (idx>0&&rev[idx-1]) ? +((v-rev[idx-1])/rev[idx-1]*100).toFixed(1) : 0);
+    BOARD[f.ticker]={
+      name:f.ticker, cn:f.name, px:f.price, chg:f.chg_pct,
+      iv:o.iv, ivLow:o.ivLow, ivHigh:o.ivHigh, mos:o.mos, rating:o.rating||'待分析', wacc:o.wacc, cur:o.cur||f.currency,
+      qs:valid.map(q=>q.period), rev:rev, growth:growth,
+      gm:valid.map(q=>q.gross_margin), om:valid.map(q=>q.operating_margin), fm:valid.map(q=>q.net_margin),
+      roic:valid.map(q=>q.roe),
+      ratios:buildRatios(f),
+      revNote:'<b>实时数据</b> · 来自统一事实表。'+f.name+'（报告币种 '+(f.report_currency||f.currency)+'），营收单位：亿。共 '+valid.length+' 个有效季度。',
+      marginNote:'<b>实时数据</b> · 毛利率/营业利润率/净利率来自季度财报，与 V3.1 趋势口径一致。',
+      roicNote:'<b>实时数据</b> · 此处显示年化 ROE（季度净利×4/权益）。ROIC 待补充投入资本后计算。',
+    };
+  }
+  if(!BOARD[curBoard]) curBoard=Object.keys(BOARD)[0];
 };
 let curBoard='IBM';
 
@@ -1051,7 +1062,7 @@ let curBoard='IBM';
 function axisTxt(x,y,t,anchor,color){return `<text x="${x}" y="${y}" text-anchor="${anchor||'middle'}" font-size="9.5" fill="${color||'#565e73'}" font-family="IBM Plex Mono">${t}</text>`;}
 function revChart(d){
   const W=560,H=170,pl=40,pr=46,pt=16,pb=24,iw=W-pl-pr,ih=H-pt-pb;
-  const maxR=Math.max(...d.rev)*1.18,gMax=Math.max(...d.growth)*1.25,gMin=0;
+  const maxR=Math.max(...d.rev)*1.18,gMax=Math.max(...d.growth,1)*1.25,gMin=Math.min(...d.growth,0)*1.15;
   const step=iw/d.qs.length,bw=step*0.5;let bars='',gl='',pts=[];
   d.rev.forEach((v,i)=>{const x=pl+(i+.5)*step,h=(v/maxR)*ih;
     bars+=`<rect x="${(x-bw/2).toFixed(1)}" y="${(pt+ih-h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="#60a5fa" opacity="${(0.3+0.7*i/(d.rev.length-1)).toFixed(2)}"/>`;
@@ -1120,16 +1131,18 @@ function renderChips(){
       <div class="cc ${up?'u':'d'}">${up?'+':''}${d.chg}%</div></div>`;}).join('');
 }
 function renderVal(){
-  const d=BOARD[curBoard];const up=d.chg>=0;
+  const d=BOARD[curBoard];const chg=d.chg||0;const up=chg>=0;const cur=d.cur||'USD';
+  const sym={USD:'$',EUR:'\u20ac',TWD:'NT$',CNY:'\u00a5',HKD:'HK$'}[cur]||'';
+  const hasVal=d.iv!=null;
   document.getElementById('valCard').innerHTML=`
     <div class="panel-title" style="margin-bottom:12px"><span class="tick" style="background:var(--valuation)"></span>估值定位 · V3.0</div>
-    <div class="val-price"><span class="big">${d.px}</span><span class="cur">USD · 现价</span><span class="cc ${up?'u':'d'}" style="font-size:13px">${up?'+':''}${d.chg}%</span></div>
-    <div class="gauge-wrap">${gauge(d)}</div>
-    <div class="val-row"><span class="k">概率加权内在价值</span><span class="v" style="color:var(--gold)">$${d.iv}</span></div>
-    <div class="val-row"><span class="k">估值区间（悲观-乐观）</span><span class="v">$${d.ivLow} – $${d.ivHigh}</span></div>
-    <div class="val-row"><span class="k">安全边际</span><span class="v" style="color:${d.mos>=20?'var(--down)':'var(--financial)'}">${d.mos}%</span></div>
-    <div class="val-row" style="border-bottom:none"><span class="k">WACC（折现率）</span><span class="v">${d.wacc}%</span></div>
-    <div class="rating-pill">◈ ${d.rating}</div>`;
+    <div class="val-price"><span class="big">${d.px}</span><span class="cur">${cur} · 实时现价</span><span class="cc ${up?'u':'d'}" style="font-size:13px">${up?'+':''}${chg}%</span></div>
+    <div class="gauge-wrap">${hasVal?gauge(d):'<div style="color:var(--faint);font-size:12px;padding:24px 0">尚未做 V3.0 估值分析</div>'}</div>
+    <div class="val-row"><span class="k">概率加权内在价值</span><span class="v" style="color:var(--gold)">${hasVal?sym+d.iv:'—'}</span></div>
+    <div class="val-row"><span class="k">估值区间（悲观-乐观）</span><span class="v">${hasVal?sym+d.ivLow+' – '+sym+d.ivHigh:'—'}</span></div>
+    <div class="val-row"><span class="k">安全边际</span><span class="v" style="color:${d.mos>=20?'var(--down)':'var(--financial)'}">${hasVal?d.mos+'%':'—'}</span></div>
+    <div class="val-row" style="border-bottom:none"><span class="k">WACC（折现率）</span><span class="v">${d.wacc!=null?d.wacc+'%':'—'}</span></div>
+    <div class="rating-pill">◈ ${d.rating||'待分析'}</div>`;
 }
 function renderRatios(){
   const d=BOARD[curBoard];
@@ -1168,7 +1181,7 @@ function renderHeat(){
   document.getElementById('heatTable').innerHTML=head+body;
 }
 function setBoard(k){curBoard=k;renderChips();renderVal();renderRatios();renderCharts();}
-function initBoard(){renderChips();renderVal();renderRatios();renderCharts();renderHeat();}
+async function initBoard(){await loadBoard();renderChips();renderVal();renderRatios();renderCharts();renderHeat();}
 
 
 /* ══ CATALYST DATA & RENDER ══ */

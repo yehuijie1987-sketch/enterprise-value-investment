@@ -1,0 +1,90 @@
+# -*- coding: utf-8 -*-
+"""企业价值投资分析台 · 后端 API。
+- 托管原型页面（同源，无跨域）
+- 暴露统一事实表 / 价格 / 季度财务 三类接口，供看板读取真实数据
+"""
+from pathlib import Path
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
+from database.db import get_conn
+
+app = FastAPI(title="企业价值投资分析台 API", version="0.1")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+PROTO = Path(__file__).resolve().parent.parent / "prototypes" / "分析台-晨报指挥中心-v1.html"
+
+
+def q(sql, args=()):
+    conn = get_conn()
+    try:
+        return [dict(r) for r in conn.execute(sql, args).fetchall()]
+    finally:
+        conn.close()
+
+
+@app.get("/")
+def index():
+    """托管原型看板页面。"""
+    return FileResponse(PROTO)
+
+
+@app.get("/api/companies")
+def companies():
+    return q("""SELECT id,ticker,name,name_en,market,sector,group_name,
+                tracking_level,report_currency FROM companies ORDER BY id""")
+
+
+@app.get("/api/facts")
+def facts():
+    """全部公司的统一事实（看板主数据源），含日涨跌幅。"""
+    rows = q("""SELECT c.ticker,c.name,c.group_name,c.report_currency,c.id AS cid,f.*
+                FROM current_facts f JOIN companies c ON c.id=f.company_id ORDER BY c.id""")
+    for r in rows:
+        # 日涨跌幅：最近两个收盘价
+        pc = q("""SELECT close FROM price_history WHERE company_id=?
+                  ORDER BY date DESC LIMIT 2""", (r["cid"],))
+        r.pop("cid", None)
+        if len(pc) >= 2 and pc[1]["close"]:
+            r["chg_pct"] = round((pc[0]["close"] - pc[1]["close"]) / pc[1]["close"] * 100, 2)
+        else:
+            r["chg_pct"] = None
+    return rows
+
+
+@app.get("/api/facts/{ticker}")
+def fact(ticker: str):
+    rows = q("""SELECT c.ticker,c.name,c.group_name,c.report_currency,f.*
+                FROM current_facts f JOIN companies c ON c.id=f.company_id
+                WHERE c.ticker=?""", (ticker,))
+    if not rows:
+        raise HTTPException(404, f"company {ticker} not found")
+    return rows[0]
+
+
+@app.get("/api/prices/{ticker}")
+def prices(ticker: str, days: int = 260):
+    """价格历史（升序），供画股价曲线。"""
+    cid = q("SELECT id FROM companies WHERE ticker=?", (ticker,))
+    if not cid:
+        raise HTTPException(404, f"company {ticker} not found")
+    rows = q("""SELECT date,close FROM price_history WHERE company_id=?
+                ORDER BY date DESC LIMIT ?""", (cid[0]["id"], days))
+    return rows[::-1]   # 反转为升序
+
+
+@app.get("/api/financials/{ticker}")
+def financials(ticker: str):
+    """季度财务历史（升序），供画八季趋势图。"""
+    cid = q("SELECT id FROM companies WHERE ticker=?", (ticker,))
+    if not cid:
+        raise HTTPException(404, f"company {ticker} not found")
+    return q("""SELECT period,revenue,gross_margin,operating_margin,net_margin,roe,fcf
+                FROM financial_history WHERE company_id=? ORDER BY period""", (cid[0]["id"],))
+
+
+@app.get("/api/health")
+def health():
+    n = q("SELECT COUNT(*) c FROM companies")[0]["c"]
+    f = q("SELECT COUNT(*) c FROM current_facts")[0]["c"]
+    return {"status": "ok", "companies": n, "facts": f}
