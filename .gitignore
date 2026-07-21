@@ -31,3 +31,6 @@ data/*.db
 # 临时
 tmp/
 .tmp/
+
+# 编排管道中间产物（JSON 边车文件，可再生）
+data/results/

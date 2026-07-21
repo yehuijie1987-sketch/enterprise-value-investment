@@ -374,6 +374,10 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
   transition:all .2s;letter-spacing:.03em;
 }
 .chips-toggle:hover{color:var(--gold);border-color:var(--gold);transform:translateY(-1px)}
+.cmd-company-row{display:flex;align-items:center;gap:10px;margin-bottom:14px;padding:9px 12px;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:9px}
+.cmd-company-row label{font-size:11px;color:var(--dim);flex-shrink:0;letter-spacing:.05em}
+.cmd-company-row select{flex:1;background:var(--bg2);color:var(--text);border:1px solid var(--line-strong);border-radius:7px;padding:7px 10px;font-size:12.5px;font-family:var(--mono);outline:none;cursor:pointer}
+.cmd-company-row select:focus{border-color:var(--gold)}
 .chip{
   display:flex;align-items:center;gap:9px;padding:8px 15px;border-radius:9px;cursor:pointer;
   border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(8px);
@@ -1045,10 +1049,13 @@ function buildRatios(f){
 }
 async function loadBoard(){
   const facts=await (await fetch('/api/facts')).json();
+  let valMap={};  // 分析产出的估值（数据库），优先于写死的 V30_OVERLAY
+  try{ const vs=await (await fetch('/api/valuations')).json(); vs.forEach(v=>valMap[v.ticker]=v); }catch(e){}
   for(const f of facts){
     let fin=[]; try{ fin=await (await fetch('/api/financials/'+f.ticker)).json(); }catch(e){}
     const valid=fin.filter(q=>q.revenue!=null);
-    const o=V30_OVERLAY[f.ticker]||{};
+    const dv=valMap[f.ticker];
+    const o=dv?{iv:(dv.prob_weighted_value!=null?dv.prob_weighted_value:dv.intrinsic_value),ivLow:dv.value_low,ivHigh:dv.value_high,mos:dv.safety_margin,rating:dv.rating,wacc:dv.wacc,cur:dv.currency,fromDb:true}:(V30_OVERLAY[f.ticker]||{});
     const rev=valid.map(q=>+(q.revenue/1e8).toFixed(1));
     const growth=rev.map((v,idx)=> (idx>0&&rev[idx-1]) ? +((v-rev[idx-1])/rev[idx-1]*100).toFixed(1) : 0);
     BOARD[f.ticker]={
@@ -1163,7 +1170,8 @@ function renderVal(){
     <div class="val-row"><span class="k">估值区间（悲观-乐观）</span><span class="v">${hasVal?sym+d.ivLow+' – '+sym+d.ivHigh:'—'}</span></div>
     <div class="val-row"><span class="k">安全边际</span><span class="v" style="color:${d.mos>=20?'var(--down)':'var(--financial)'}">${hasVal?d.mos+'%':'—'}</span></div>
     <div class="val-row" style="border-bottom:none"><span class="k">WACC（折现率）</span><span class="v">${d.wacc!=null?d.wacc+'%':'—'}</span></div>
-    <div class="rating-pill">◈ ${d.rating||'待分析'}</div>`;
+    <div class="rating-pill">◈ ${d.rating||'待分析'}</div>
+    ${d.fromDb?'<div style="margin-top:8px;font-size:10px;color:var(--down);font-family:var(--mono)">● 估值来自最新智能体分析（实时回灌）</div>':''}`;
 }
 function renderRatios(){
   const d=BOARD[curBoard];
@@ -1362,12 +1370,12 @@ const AGENT_PIPELINE=[
   {char:'风',name:'风控专员',color:'var(--risk)',task:'风险评估 · 决策挑战'},
 ];
 const COMMANDS=[
-  {id:'cover',cat:'追踪管理',icon:'◉',label:'发起首次覆盖',desc:'建立完整认知 · 触发全套分析',preview:'pipeline',agents:[0,1,2,3],time:'~12 分钟',out:'首次覆盖报告 + 看板 + 证伪台账'},
+  {id:'cover',cat:'追踪管理',icon:'◉',label:'发起首次覆盖',desc:'建立完整认知 · 触发全套分析',preview:'pipeline',task:'value_investment',agents:[0,1,2,3],time:'~12 分钟',out:'首次覆盖报告 + 看板 + 证伪台账'},
   {id:'add',cat:'追踪管理',icon:'＋',label:'添加公司到关注列表',desc:'轻量追踪 · 拉数据、上看板、进催化剂日历',preview:'lifecycle'},
-  {id:'meeting',cat:'深度分析',icon:'◈',label:'发起投资决策会议',desc:'四智能体并行研究 → 依次汇报 → 风控挑战 → 拍板',preview:'pipeline',agents:[0,1,2,3],time:'~8 分钟',out:'会议纪要 + 决策记录 + 更新看板'},
-  {id:'v31',cat:'深度分析',icon:'财',label:'财报趋势分析',desc:'财务分析师 · V3.1 · 八季趋势 + 业务归因',preview:'pipeline',agents:[1],time:'~5 分钟',out:'V3.1 财报趋势报告'},
-  {id:'v30',cat:'深度分析',icon:'估',label:'价值投资分析',desc:'估值分析师 · V3.0 · DCF + 安全边际',preview:'pipeline',agents:[2],time:'~6 分钟',out:'V3.0 价值投资报告'},
-  {id:'risk',cat:'深度分析',icon:'风',label:'风险评估 / 压力测试',desc:'风控专员 · 情景压测 · 组合或单公司',preview:'pipeline',agents:[3],time:'~3 分钟',out:'风险报告 + 预警更新'},
+  {id:'meeting',cat:'深度分析',icon:'◈',label:'发起投资决策会议',desc:'四智能体并行研究 → 依次汇报 → 风控挑战 → 拍板',preview:'pipeline',task:'value_investment',agents:[0,1,2,3],time:'~8 分钟',out:'会议纪要 + 决策记录 + 更新看板'},
+  {id:'v31',cat:'深度分析',icon:'财',label:'财报趋势分析',desc:'财务分析师 · V3.1 · 八季趋势 + 业务归因',preview:'pipeline',task:'financial_trend',agents:[1],time:'~5 分钟',out:'V3.1 财报趋势报告'},
+  {id:'v30',cat:'深度分析',icon:'估',label:'价值投资分析',desc:'估值分析师 · V3.0 · DCF + 安全边际',preview:'pipeline',task:'value_investment',agents:[2],time:'~6 分钟',out:'V3.0 价值投资报告'},
+  {id:'risk',cat:'深度分析',icon:'风',label:'风险评估 / 压力测试',desc:'风控专员 · 情景压测 · 组合或单公司',preview:'pipeline',task:'risk',agents:[3],time:'~3 分钟',out:'风险报告 + 预警更新'},
   {id:'brief',cat:'跳转视图',icon:'☀',label:'查看今日晨报',desc:'CEO 摘要 + 催化剂 + 智能体简报',nav:'briefing'},
   {id:'board',cat:'跳转视图',icon:'▦',label:'打开指标看板',desc:'估值定位 + 八季趋势 + 同业矩阵',nav:'board'},
   {id:'transmit',cat:'跳转视图',icon:'◭',label:'查看产业传导',desc:'产业链传导图 + 瓶颈 + 论点验证',nav:'transmit'},
@@ -1394,25 +1402,65 @@ function pickCommand(id){
   renderPalette(document.getElementById('paletteInput').value);
   renderPreview(c);
 }
+let curCmd=null;
+let COMPANIES_LIST=[];
+async function loadCompanies(){
+  if(COMPANIES_LIST.length) return;
+  try{ COMPANIES_LIST=await (await fetch('/api/companies')).json(); }catch(e){}
+}
+function companyOptions(){
+  return COMPANIES_LIST.map(c=>'<option value="'+c.ticker+'">'+c.ticker+' · '+c.name+'</option>').join('');
+}
 function renderPreview(c){
+  curCmd=c;
   const p=document.getElementById('palettePreview');
   if(c.preview==='pipeline'){
     const steps=c.agents.map((ai,i)=>{const a=AGENT_PIPELINE[ai];
       return '<div class="pipe-step"><div class="pipe-av" style="--pc:'+a.color+'">'+a.char+'</div><div><div class="pipe-num">STEP '+(i+1)+'</div><div class="pipe-name" style="color:'+a.color+'">'+a.name+'</div><div class="pipe-task">'+a.task+'</div></div></div>';}).join('');
-    p.innerHTML='<div class="pp-title">'+c.label+'</div><div class="pp-sub">'+c.desc+'</div>'+steps+
+    p.innerHTML='<div class="pp-title">'+c.label+'</div><div class="pp-sub">'+c.desc+'</div>'+
+      '<div class="cmd-company-row"><label>目标公司</label><select id="cmdCompany">'+companyOptions()+'</select></div>'+
+      steps+
       '<div class="pp-meta"><span>预计 <span class="num">'+c.time+'</span></span><span>产出：'+c.out+'</span></div>'+
-      '<button class="pp-confirm" onclick="confirmCmd(\''+c.label+'\')">确认发起 →</button>';
+      '<button class="pp-confirm" onclick="confirmCmd()">确认发起 →</button>';
   } else if(c.preview==='lifecycle'){
-    p.innerHTML='<div class="pp-title">添加公司到追踪</div><div class="pp-sub">选择追踪力度 · 以「比亚迪」为例</div>'+
+    p.innerHTML='<div class="pp-title">添加公司到追踪</div><div class="pp-sub">选择追踪力度</div>'+
       '<div class="lc-opt sel" onclick="selLC(this)"><div class="lc-radio"></div><div><div class="lc-name">关注<span class="lc-tag">WATCH</span></div><div class="lc-desc">拉取股价/财务数据，上指标看板，进催化剂日历。不跑深度分析，先观察。</div></div></div>'+
       '<div class="lc-opt" onclick="selLC(this)"><div class="lc-radio"></div><div><div class="lc-name">首次覆盖<span class="lc-tag">COVERAGE</span></div><div class="lc-desc">关注 + 触发全套分析（产业 [Initiation] + V3.1 + V3.0 + 风控建台账），一次性建立完整认知。</div></div></div>'+
-      '<button class="pp-confirm" onclick="confirmCmd(\'添加比亚迪\')">添加到追踪 →</button>';
+      '<button class="pp-confirm" onclick="confirmCmd()">添加到追踪 →</button>';
   }
 }
 function selLC(el){el.parentNode.querySelectorAll('.lc-opt').forEach(e=>e.classList.remove('sel'));el.classList.add('sel');}
-function confirmCmd(label){closePalette();showToast('✓ 「'+label+'」已加入执行队列 · 智能体小组开始工作');}
+async function confirmCmd(){
+  const cmd=curCmd;
+  if(!cmd) return;
+  if(cmd.preview==='lifecycle'){ closePalette(); showToast('✓ 添加公司功能后续接入（当前可在数据库手动添加）'); return; }
+  const sel=document.getElementById('cmdCompany');
+  const ticker=sel?sel.value:null;
+  if(!ticker){ showToast('⚠️ 请先选择目标公司'); return; }
+  closePalette();
+  showToast('⏳ 正在启动「'+cmd.label+'」分析 '+ticker+' …');
+  try{
+    const resp=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticker:ticker,task_type:cmd.task})});
+    const data=await resp.json();
+    if(data.job_id){ showToast('✓ 分析已启动 · 任务 '+data.job_id+'（预计 '+cmd.time+'）'); pollJob(data.job_id,ticker,cmd.label); }
+    else { showToast('✗ 启动失败：'+(data.detail||'未知错误')); }
+  }catch(e){ showToast('✗ 请求失败：'+e.message); }
+}
+function pollJob(jobId,ticker,label){
+  let tries=0;
+  const timer=setInterval(async ()=>{
+    tries++;
+    try{
+      const d=await (await fetch('/api/analyze/jobs/'+jobId)).json();
+      if(d.status==='done'){ clearInterval(timer); showToast('✅ '+ticker+'「'+label+'」完成 · 看板与证伪台账已更新');
+        if(typeof loadBoard==='function'){ loadBoard().then(()=>{renderChips();renderVal();renderRatios();renderCharts();}); } }
+      else if(d.status==='error'){ clearInterval(timer); showToast('✗ '+ticker+' 分析失败：'+(d.error||'').slice(0,60)); }
+      else if(tries>200){ clearInterval(timer); showToast('⏱ '+ticker+' 分析仍在进行，可稍后在看板查看'); }
+    }catch(e){}
+  },6000);
+}
 function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),3400);}
-function openPalette(){document.getElementById('palette').classList.add('on');selCmd=null;renderPalette('');setTimeout(()=>document.getElementById('paletteInput').focus(),60);}
+function openPalette(){document.getElementById('palette').classList.add('on');selCmd=null;renderPalette('');loadCompanies();setTimeout(()=>document.getElementById('paletteInput').focus(),60);}
 function closePalette(){document.getElementById('palette').classList.remove('on');document.getElementById('paletteInput').value='';}
 document.getElementById('paletteInput').addEventListener('input',e=>renderPalette(e.target.value));
 document.getElementById('paletteInput').addEventListener('keydown',e=>{if(e.key==='Enter'){const f=document.querySelector('.p-item');if(f)f.click();}});

@@ -120,3 +120,49 @@ CREATE TABLE IF NOT EXISTS reports (
     created_at      TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_reports_co ON reports(company_id);
+
+-- ── 分析任务（编排管道：跟踪每次智能体分析）──────────────
+CREATE TABLE IF NOT EXISTS analysis_jobs (
+    id           TEXT PRIMARY KEY,            -- job_id (uuid)
+    ticker       TEXT NOT NULL,
+    task_type    TEXT NOT NULL,               -- value_investment/financial_trend/risk/meeting
+    status       TEXT DEFAULT 'pending',      -- pending/running/done/error
+    result_path  TEXT,                        -- data/results/{id}.json
+    report_path  TEXT,                        -- DOCX 报告路径
+    error        TEXT,
+    created_at   TEXT DEFAULT (datetime('now','localtime')),
+    finished_at  TEXT
+);
+
+-- ── 估值叠加（V3.0 分析产出的估值结论，替代原型写死的 V30_OVERLAY）──
+CREATE TABLE IF NOT EXISTS valuations (
+    company_id        INTEGER PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+    rating            TEXT,                   -- 投资评级
+    rating_confidence TEXT,                   -- 置信度
+    intrinsic_value   REAL,                   -- 内在价值
+    value_low         REAL,                   -- 悲观
+    value_high        REAL,                   -- 乐观
+    prob_weighted_value REAL,                 -- 概率加权
+    safety_margin     REAL,                   -- 安全边际 %
+    wacc              REAL,
+    currency          TEXT,
+    key_conclusion    TEXT,                   -- 一句话结论
+    source_job        TEXT,
+    analyzed_at       TEXT,
+    updated_at        TEXT DEFAULT (datetime('now','localtime'))
+);
+
+-- ── 投资论点 / 可证伪条件（结构化，演练缺口#3：风控直接读取）──
+CREATE TABLE IF NOT EXISTS theses (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id      INTEGER REFERENCES companies(id) ON DELETE CASCADE,
+    thesis_type     TEXT,                     -- bull/bear/falsifiable
+    condition       TEXT,                     -- 可证伪条件描述
+    indicator       TEXT,                     -- 监控指标
+    threshold       TEXT,                     -- 阈值
+    check_frequency TEXT,                     -- 检查频率
+    status          TEXT DEFAULT 'valid',     -- valid/pending/near/triggered/invalidated
+    source_job      TEXT,
+    created_at      TEXT DEFAULT (datetime('now','localtime')),
+    updated_at      TEXT DEFAULT (datetime('now','localtime'))
+);

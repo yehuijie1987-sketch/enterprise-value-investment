@@ -12,6 +12,8 @@ import threading
 import datetime
 from apscheduler.schedulers.background import BackgroundScheduler
 from services.refresher import refresh_all
+from services import orchestrator
+from pydantic import BaseModel
 
 app = FastAPI(title="企业价值投资分析台 API", version="0.1")
 
@@ -140,3 +142,53 @@ def trigger_refresh():
 def refresh_status():
     """刷新状态（是否在跑、上次结果、日志）。"""
     return _refresh_status
+
+
+# ══════════ 编排管道：分析任务 ══════════
+class AnalyzeReq(BaseModel):
+    ticker: str
+    task_type: str = "value_investment"   # value_investment/financial_trend/risk
+
+
+@app.post("/api/analyze")
+def analyze(req: AnalyzeReq):
+    """触发一次智能体分析（后台执行），返回 job_id。"""
+    try:
+        job_id = orchestrator.start_analysis(req.ticker, req.task_type)
+        return {"status": "started", "job_id": job_id, "ticker": req.ticker, "task_type": req.task_type}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/analyze/jobs")
+def analyze_jobs():
+    """最近的分析任务列表。"""
+    return orchestrator.list_jobs()
+
+
+@app.get("/api/analyze/jobs/{job_id}")
+def analyze_job(job_id: str):
+    """单个任务状态。"""
+    j = orchestrator.get_job(job_id)
+    if not j:
+        raise HTTPException(404, "job not found")
+    return j
+
+
+@app.get("/api/valuations")
+def valuations():
+    """各公司的估值叠加（V3.0 分析产出，供看板替代写死的 V30_OVERLAY）。"""
+    return q("""SELECT c.ticker, v.rating, v.rating_confidence, v.intrinsic_value,
+                       v.value_low, v.value_high, v.prob_weighted_value, v.safety_margin,
+                       v.wacc, v.currency, v.key_conclusion, v.analyzed_at
+                FROM valuations v JOIN companies c ON c.id=v.company_id""")
+
+
+@app.get("/api/theses/{ticker}")
+def theses(ticker: str):
+    """某公司的可证伪条件 / 投资论点（结构化，风控直接读取）。"""
+    cid = q("SELECT id FROM companies WHERE ticker=?", (ticker,))
+    if not cid:
+        raise HTTPException(404, "company not found")
+    return q("""SELECT thesis_type, condition, indicator, threshold, check_frequency, status
+                FROM theses WHERE company_id=? ORDER BY id""", (cid[0]["id"],))
