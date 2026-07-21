@@ -4,7 +4,7 @@
 说明：yfinance 季度数据约 5-6 季（免费源限制），先回填可用的，
      完整 8 季将来从财报 PDF 补。财务值均为报告币种（同公司跨季一致，可画趋势）。
 """
-import sys
+import sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 from database.db import get_conn
@@ -94,6 +94,7 @@ def main():
             print(f"  ✓ {c['ticker']:<7}{c['name']:<8}{n} 季  {qs}")
         except Exception as e:
             print(f"  ✗ {c['ticker']:<7}失败：{str(e)[:50]}")
+        time.sleep(0.3)
     conn.close()
 
 

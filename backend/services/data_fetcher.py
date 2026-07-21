@@ -82,20 +82,27 @@ def _pct(num, den):
         return None
 
 
-# ── 汇率 ────────────────────────────────────────────
+# ── 汇率（带缓存，避免批量拉取时重复请求）──────────────
+_FX_CACHE = {}
+
 def get_fx(from_ccy: str, to_ccy: str):
-    """取汇率（如 EUR→USD）。同币种返回 1.0，失败返回 None。"""
+    """取汇率（如 EUR→USD）。同币种返回 1.0，失败返回 None。结果缓存。"""
     if not from_ccy or not to_ccy or from_ccy == to_ccy:
         return 1.0
+    key = (from_ccy, to_ccy)
+    if key in _FX_CACHE:
+        return _FX_CACHE[key]
+    rate = None
     try:
         h = yf.Ticker(f"{from_ccy}{to_ccy}=X").history(period="5d")
         if h is not None and not h.empty:
             close = h["Close"].dropna()
             if not close.empty:
-                return float(close.iloc[-1])
+                rate = float(close.iloc[-1])
     except Exception:
         pass
-    return None
+    _FX_CACHE[key] = rate
+    return rate
 
 
 # ── 价格 ────────────────────────────────────────────

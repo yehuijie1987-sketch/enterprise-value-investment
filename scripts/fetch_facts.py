@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """为所有公司拉取最新数据，写入统一事实表 current_facts。"""
-import sys
+import sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 from database.db import get_conn, init_db
@@ -22,6 +22,7 @@ def main():
             print(f"  ✓ {c['ticker']:<7}{c['name']:<8}"
                   f"价格 {p} {cur}  PE {pe}  毛利率 {gm}%  季度 {q}  @ {facts.get('price_date')}")
             ok += 1
+            time.sleep(0.3)   # 防限流
         except Exception as e:
             print(f"  ✗ {c['ticker']:<7}{c['name']:<8}失败：{str(e)[:50]}")
             conn.execute("INSERT INTO fetch_log (company_id,data_type,status,message) VALUES (?,?,?,?)",
