@@ -42,6 +42,7 @@ COMPANIES = [
     ("Arm", "ARM", "Arm", "NASDAQ(ADR)", "USD", "USD", "半导体"),
     ("英特尔", "INTC", "Intel", "NASDAQ", "USD", "USD", "半导体"),
     ("阿斯麦", "ASML", "ASML", "NASDAQ(ADR)", "USD", "EUR", "半导体"),
+    ("SK海力士", "000660.KS", "SK Hynix", "KRX", "KRW", "KRW", "半导体"),
     # ── AI算力/云 ──
     ("甲骨文", "ORCL", "Oracle", "NYSE", "USD", "USD", "AI算力云"),
     ("Nebius", "NBIS", "Nebius", "NASDAQ", "USD", "USD", "AI算力云"),
@@ -64,6 +65,7 @@ COMPANIES = [
     ("ServiceNow", "NOW", "ServiceNow", "NYSE", "USD", "USD", "软件股"),
     ("Snowflake", "SNOW", "Snowflake", "NYSE", "USD", "USD", "软件股"),
     ("AppLovin", "APP", "AppLovin", "NASDAQ", "USD", "USD", "软件股"),
+    ("Figma", "FIG", "Figma", "NYSE", "USD", "USD", "软件股"),
     # ── AI医疗 ──
     ("Tempus AI", "TEM", "TempusAI", "NASDAQ", "USD", "USD", "AI医疗"),
     ("Recursion", "RXRX", "Recursion", "NASDAQ", "USD", "USD", "AI医疗"),

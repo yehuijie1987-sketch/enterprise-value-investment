@@ -23,6 +23,9 @@ _NI_KEYS     = ["Net Income", "Net Income Common Stockholders"]
 _FCF_KEYS    = ["Free Cash Flow"]
 _EQUITY_KEYS = ["Stockholders Equity", "Total Stockholder Equity",
                 "Common Stock Equity", "Minority Interest"]
+_TA_KEYS   = ["Total Assets"]
+_TD_KEYS   = ["Total Debt", "Long Term Debt And Capital Lease Obligation"]
+_CASH_KEYS = ["Cash And Cash Equivalents", "Cash", "Cash Cash Equivalents And Short Term Investments"]
 
 # 合理性区间（超出 → NULL）
 BOUNDS = {
@@ -177,6 +180,55 @@ def fetch_financials(ticker: str) -> dict:
         "_ni_ttm": ni_ttm,
         "_equity": equity,
     }
+
+
+# ── 季度财务历史（多季，供回填/刷新复用）────────────────
+def _val_at(df, keys, date):
+    """取财报 DataFrame 中指定日期列的第一个匹配指标值。"""
+    if df is None or getattr(df, "empty", True):
+        return None
+    for k in keys:
+        if k in df.index and date in df.columns:
+            v = df.loc[k, date]
+            try:
+                return float(v) if v == v else None
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def fetch_quarterly_history(ticker: str):
+    """返回该公司的季度财务记录列表（跳过空营收季），每条含 period/revenue/利润率/roe 等。"""
+    t = yf.Ticker(ticker)
+    inc = getattr(t, "quarterly_income_stmt", None)
+    cf  = getattr(t, "quarterly_cashflow", None)
+    bs  = getattr(t, "quarterly_balance_sheet", None)
+    if inc is None or getattr(inc, "empty", True):
+        return []
+    records = []
+    for date in inc.columns:
+        rev = _val_at(inc, _REV_KEYS, date)
+        if rev is None:                 # 最老一季常残缺，跳过
+            continue
+        gp = _val_at(inc, _GP_KEYS, date)
+        op = _val_at(inc, _OP_KEYS, date)
+        ni = _val_at(inc, _NI_KEYS, date)
+        fcf = _val_at(cf, _FCF_KEYS, date)
+        ta  = _val_at(bs, _TA_KEYS, date)
+        td  = _val_at(bs, _TD_KEYS, date)
+        cash= _val_at(bs, _CASH_KEYS, date)
+        eq  = _val_at(bs, _EQUITY_KEYS, date)
+        roe = round(ni * 4 / eq * 100, 2) if (ni is not None and eq) else None
+        records.append({
+            "period": f"{date.year}Q{(date.month - 1) // 3 + 1}",
+            "revenue": rev, "gross_profit": gp, "operating_income": op,
+            "net_income": ni, "fcf": fcf, "total_assets": ta,
+            "total_debt": td, "cash": cash,
+            "gross_margin": _pct(gp, rev), "operating_margin": _pct(op, rev),
+            "net_margin": _pct(ni, rev), "roe": roe, "roic": None,
+            "report_date": date.strftime("%Y-%m-%d"),
+        })
+    return records
 
 
 # ── 重算估值指标（核心修复）─────────────────────────

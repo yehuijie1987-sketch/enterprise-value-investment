@@ -103,3 +103,20 @@ CREATE TABLE IF NOT EXISTS fetch_log (
 CREATE INDEX IF NOT EXISTS idx_price_hist_co ON price_history(company_id, date);
 CREATE INDEX IF NOT EXISTS idx_fin_hist_co   ON financial_history(company_id, period);
 CREATE INDEX IF NOT EXISTS idx_companies_grp ON companies(group_name);
+
+-- ── 报告索引（关联公司，记录已有的分析报告/原始财报）────────
+CREATE TABLE IF NOT EXISTS reports (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id      INTEGER REFERENCES companies(id) ON DELETE CASCADE,
+    report_type     TEXT,        -- value_investment/financial_trend/industry/technical/earnings_source/other
+    title           TEXT,
+    file_path       TEXT,
+    period          TEXT,        -- 如 2026Q1
+    rating          TEXT,        -- 投资评级（待从报告提取）
+    intrinsic_value REAL,        -- 内在价值（待提取）
+    current_price   REAL,
+    safety_margin   REAL,
+    key_conclusion  TEXT,        -- 一句话结论（待提取）
+    created_at      TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_reports_co ON reports(company_id);

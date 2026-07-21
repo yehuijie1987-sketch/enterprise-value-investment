@@ -8,8 +8,45 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from database.db import get_conn
+import threading
+import datetime
+from apscheduler.schedulers.background import BackgroundScheduler
+from services.refresher import refresh_all
 
 app = FastAPI(title="企业价值投资分析台 API", version="0.1")
+
+# ── 每日自动刷新（北京时间 06:00，美股收盘后拉最新数据供晨报）──
+REFRESH_HOUR, REFRESH_MINUTE = 6, 0
+_refresh_status = {"running": False, "last_run": None, "last_ok": None,
+                   "last_fail": None, "log": []}
+
+def _do_refresh(source="scheduled"):
+    if _refresh_status["running"]:
+        return
+    _refresh_status["running"] = True
+    _refresh_status["log"] = [f"[{source}] 开始刷新 {datetime.datetime.now():%H:%M:%S}"]
+    def prog(tk, ok, msg):
+        _refresh_status["log"].append(f"{'✓' if ok else '✗'} {tk} {msg}")
+    try:
+        ok, fail, _ = refresh_all(progress=prog)
+        _refresh_status["last_ok"], _refresh_status["last_fail"] = ok, fail
+        _refresh_status["log"].append(f"完成：{ok} 成功 / {fail} 失败")
+    except Exception as e:
+        _refresh_status["log"].append(f"刷新异常：{e}")
+    finally:
+        _refresh_status["last_run"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        _refresh_status["running"] = False
+
+scheduler = BackgroundScheduler()
+scheduler.add_job(_do_refresh, "cron", hour=REFRESH_HOUR, minute=REFRESH_MINUTE, id="daily_refresh")
+
+@app.on_event("startup")
+def _startup():
+    scheduler.start()
+
+@app.on_event("shutdown")
+def _shutdown():
+    scheduler.shutdown()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 PROTO = Path(__file__).resolve().parent.parent / "prototypes" / "分析台-晨报指挥中心-v1.html"
@@ -88,3 +125,18 @@ def health():
     n = q("SELECT COUNT(*) c FROM companies")[0]["c"]
     f = q("SELECT COUNT(*) c FROM current_facts")[0]["c"]
     return {"status": "ok", "companies": n, "facts": f}
+
+
+@app.post("/api/refresh")
+def trigger_refresh():
+    """手动触发全量刷新（后台线程执行）。"""
+    if _refresh_status["running"]:
+        return {"status": "already_running", "last_run": _refresh_status["last_run"]}
+    threading.Thread(target=_do_refresh, args=("manual",), daemon=True).start()
+    return {"status": "started"}
+
+
+@app.get("/api/refresh/status")
+def refresh_status():
+    """刷新状态（是否在跑、上次结果、日志）。"""
+    return _refresh_status

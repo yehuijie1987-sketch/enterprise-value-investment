@@ -4,3 +4,5 @@ pandas>=2.0           # 数据处理
 fastapi>=0.110        # Web API
 uvicorn>=0.29         # ASGI 服务器
 python-dateutil>=2.9  # 日期处理
+apscheduler
+openpyxl
