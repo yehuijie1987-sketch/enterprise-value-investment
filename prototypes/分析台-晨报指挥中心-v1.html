@@ -378,6 +378,19 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 .cmd-company-row label{font-size:11px;color:var(--dim);flex-shrink:0;letter-spacing:.05em}
 .cmd-company-row select{flex:1;background:var(--bg2);color:var(--text);border:1px solid var(--line-strong);border-radius:7px;padding:7px 10px;font-size:12.5px;font-family:var(--mono);outline:none;cursor:pointer}
 .cmd-company-row select:focus{border-color:var(--gold)}
+.jobs-widget{position:fixed;bottom:20px;right:20px;width:312px;background:var(--panel-solid);border:1px solid var(--line-strong);border-radius:13px;box-shadow:0 14px 44px rgba(0,0,0,.55);z-index:150;overflow:hidden;animation:rise .3s cubic-bezier(.22,1,.36,1)}
+.jobs-hd{padding:11px 15px;font-size:12px;font-weight:700;letter-spacing:.05em;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.jobs-hd .cnt{font-family:var(--mono);font-size:10px;color:var(--gold);font-weight:600}
+.jobs-list{max-height:300px;overflow-y:auto}
+.job-item{display:flex;align-items:center;gap:11px;padding:11px 15px;border-bottom:1px solid var(--line);font-size:12px;transition:background .2s}
+.job-item:last-child{border-bottom:none}
+.job-item.clickable{cursor:pointer}
+.job-item.clickable:hover{background:rgba(255,255,255,.04)}
+.job-ico{width:20px;text-align:center;flex-shrink:0;font-size:13px}
+.job-spinner{display:inline-block;width:13px;height:13px;border:2px solid var(--line-strong);border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite}
+.job-tt{font-weight:600}
+.job-sub{font-size:10px;color:var(--faint);margin-top:2px;font-family:var(--mono)}
+.job-sub.ok{color:var(--down)} .job-sub.err{color:var(--up)}
 .chip{
   display:flex;align-items:center;gap:9px;padding:8px 15px;border-radius:9px;cursor:pointer;
   border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(8px);
@@ -863,6 +876,10 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="jobs-widget" id="jobsWidget" style="display:none">
+  <div class="jobs-hd"><span>⚙ 分析任务</span><span class="cnt" id="jobsCount"></span></div>
+  <div class="jobs-list" id="jobsList"></div>
+</div>
 
 <script>
 /* ── data ── */
@@ -1048,11 +1065,17 @@ function buildRatios(f){
   ];
 }
 async function loadBoard(){
-  const facts=await (await fetch('/api/facts')).json();
+  // 优先用后端注入的数据（无需 fetch，兼容内置浏览器）；fetch 作兜底
+  let facts;
+  if(window.__INJECTED_FACTS__&&window.__INJECTED_FACTS__.length){ facts=window.__INJECTED_FACTS__; }
+  else { facts=await (await fetch('/api/facts')).json(); }
   let valMap={};  // 分析产出的估值（数据库），优先于写死的 V30_OVERLAY
   try{ const vs=await (await fetch('/api/valuations')).json(); vs.forEach(v=>valMap[v.ticker]=v); }catch(e){}
+  const injFin=window.__INJECTED_FINANCIALS__||{};
   for(const f of facts){
-    let fin=[]; try{ fin=await (await fetch('/api/financials/'+f.ticker)).json(); }catch(e){}
+    let fin=[];
+    if(injFin[f.ticker]){ fin=injFin[f.ticker]; }
+    else { try{ fin=await (await fetch('/api/financials/'+f.ticker)).json(); }catch(e){} }
     const valid=fin.filter(q=>q.revenue!=null);
     const dv=valMap[f.ticker];
     const o=dv?{iv:(dv.prob_weighted_value!=null?dv.prob_weighted_value:dv.intrinsic_value),ivLow:dv.value_low,ivHigh:dv.value_high,mos:dv.safety_margin,rating:dv.rating,wacc:dv.wacc,cur:dv.currency,fromDb:true}:(V30_OVERLAY[f.ticker]||{});
@@ -1458,22 +1481,46 @@ async function confirmCmd(){
   try{
     const resp=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticker:ticker,task_type:cmd.task})});
     const data=await resp.json();
-    if(data.job_id){ showToast('✓ 分析已启动 · 任务 '+data.job_id+'（预计 '+cmd.time+'）'); pollJob(data.job_id,ticker,cmd.label); }
+    if(data.job_id){ showToast('✓ 分析已启动 · '+ticker+'（预计 '+cmd.time+'）'); trackJob(data.job_id,ticker,cmd.task,cmd.label); }
     else { showToast('✗ 启动失败：'+(data.detail||'未知错误')); }
   }catch(e){ showToast('✗ 请求失败：'+e.message); }
 }
-function pollJob(jobId,ticker,label){
+let ACTIVE_JOBS=[];
+function trackJob(jobId,ticker,taskType,label){
+  ACTIVE_JOBS.unshift({jobId,ticker,taskType,label,status:'running',startedAt:Date.now()});
+  renderJobs();
+  pollJobWidget(jobId);
+}
+function renderJobs(){
+  const w=document.getElementById('jobsWidget');
+  if(!ACTIVE_JOBS.length){ w.style.display='none'; return; }
+  w.style.display='block';
+  const running=ACTIVE_JOBS.filter(j=>j.status==='running').length;
+  document.getElementById('jobsCount').textContent=running?running+' 运行中':'全部完成';
+  document.getElementById('jobsList').innerHTML=ACTIVE_JOBS.map(j=>{
+    const el=Math.round((Date.now()-j.startedAt)/1000);
+    const ts=el<60?el+'秒':Math.round(el/60)+'分'+(el%60)+'秒';
+    let ico,sub,cls='',click='';
+    if(j.status==='running'){ ico='<span class="job-spinner"></span>'; sub='进行中 · '+ts; }
+    else if(j.status==='done'){ ico='✅'; sub='完成 · '+ts+' · 点击刷新看板'; cls=' clickable'; click=' onclick="location.reload()"'; }
+    else { ico='✗'; sub='失败 · '+(j.error||'').slice(0,40); cls=''; }
+    return '<div class="job-item'+cls+'"'+click+'><div class="job-ico">'+ico+'</div><div style="flex:1"><div class="job-tt">'+j.ticker+' · '+j.label+'</div><div class="job-sub'+(j.status==='done'?' ok':j.status==='error'?' err':'')+'">'+sub+'</div></div></div>';
+  }).join('');
+}
+function pollJobWidget(jobId){
   let tries=0;
   const timer=setInterval(async ()=>{
     tries++;
     try{
       const d=await (await fetch('/api/analyze/jobs/'+jobId)).json();
-      if(d.status==='done'){ clearInterval(timer); showToast('✅ '+ticker+'「'+label+'」完成 · 看板与证伪台账已更新');
-        if(typeof loadBoard==='function'){ loadBoard().then(()=>{renderChips();renderVal();renderRatios();renderCharts();}); } }
-      else if(d.status==='error'){ clearInterval(timer); showToast('✗ '+ticker+' 分析失败：'+(d.error||'').slice(0,60)); }
-      else if(tries>200){ clearInterval(timer); showToast('⏱ '+ticker+' 分析仍在进行，可稍后在看板查看'); }
+      const job=ACTIVE_JOBS.find(j=>j.jobId===jobId);
+      if(!job){ clearInterval(timer); return; }
+      if(d.status==='done'){ job.status='done'; clearInterval(timer); renderJobs(); showToast('✅ '+job.ticker+'「'+job.label+'」完成'); }
+      else if(d.status==='error'){ job.status='error'; job.error=d.error; clearInterval(timer); renderJobs(); showToast('✗ '+job.ticker+' 分析失败'); }
+      else if(tries>240){ job.status='error'; job.error='超时'; clearInterval(timer); renderJobs(); }
+      else { renderJobs(); }
     }catch(e){}
-  },6000);
+  },5000);
 }
 function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),3400);}
 function openPalette(){document.getElementById('palette').classList.add('on');selCmd=null;renderPalette('');loadCompanies();setTimeout(()=>document.getElementById('paletteInput').focus(),60);}

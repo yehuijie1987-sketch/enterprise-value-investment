@@ -64,11 +64,24 @@ def q(sql, args=()):
 
 @app.get("/")
 def index():
-    """托管原型看板页面，并注入公司列表（避免前端 fetch，兼容各种浏览器环境）。"""
+    """托管原型看板页面，并注入看板所需全部数据（公司/事实/季度财务），
+    让前端无需 fetch 即可渲染，兼容内置浏览器等 fetch 受限环境。"""
     import json as _json
     html = PROTO.read_text(encoding="utf-8")
     companies = q("SELECT ticker, name FROM companies ORDER BY id")
-    inject = "<script>window.__INJECTED_COMPANIES__=" + _json.dumps(companies, ensure_ascii=False) + ";</script>"
+    facts = q("""SELECT c.ticker,c.name,c.group_name,c.report_currency,c.currency,f.*
+                 FROM current_facts f JOIN companies c ON c.id=f.company_id ORDER BY c.id""")
+    fins = {}
+    for r in q("""SELECT c.ticker, fh.period, fh.revenue, fh.gross_margin, fh.operating_margin,
+                         fh.net_margin, fh.roe FROM financial_history fh
+                  JOIN companies c ON c.id=fh.company_id ORDER BY fh.period"""):
+        fins.setdefault(r["ticker"], []).append({k: r[k] for k in
+            ("period", "revenue", "gross_margin", "operating_margin", "net_margin", "roe")})
+    inject = ("<script>"
+              "window.__INJECTED_COMPANIES__=" + _json.dumps(companies, ensure_ascii=False) + ";"
+              "window.__INJECTED_FACTS__=" + _json.dumps(facts, ensure_ascii=False, default=str) + ";"
+              "window.__INJECTED_FINANCIALS__=" + _json.dumps(fins, ensure_ascii=False, default=str) + ";"
+              "</script>")
     html = html.replace("</head>", inject + "\n</head>", 1)
     return HTMLResponse(html)
 
