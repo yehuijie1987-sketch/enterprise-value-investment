@@ -5,7 +5,7 @@
 """
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from database.db import get_conn
 import threading
@@ -64,8 +64,13 @@ def q(sql, args=()):
 
 @app.get("/")
 def index():
-    """托管原型看板页面。"""
-    return FileResponse(PROTO)
+    """托管原型看板页面，并注入公司列表（避免前端 fetch，兼容各种浏览器环境）。"""
+    import json as _json
+    html = PROTO.read_text(encoding="utf-8")
+    companies = q("SELECT ticker, name FROM companies ORDER BY id")
+    inject = "<script>window.__INJECTED_COMPANIES__=" + _json.dumps(companies, ensure_ascii=False) + ";</script>"
+    html = html.replace("</head>", inject + "\n</head>", 1)
+    return HTMLResponse(html)
 
 
 @app.get("/api/companies")

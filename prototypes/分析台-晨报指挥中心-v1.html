@@ -1404,15 +1404,31 @@ function pickCommand(id){
 }
 let curCmd=null;
 let COMPANIES_LIST=[];
+window.__compErr=null;
 async function loadCompanies(){
   if(COMPANIES_LIST.length) return;
-  try{ COMPANIES_LIST=await (await fetch('/api/companies')).json(); }catch(e){}
+  // ① 优先用后端注入的公司列表（页面加载即有，无需 fetch，最稳）
+  if(window.__INJECTED_COMPANIES__&&window.__INJECTED_COMPANIES__.length){
+    COMPANIES_LIST=window.__INJECTED_COMPANIES__; return;
+  }
+  // ② 兜底：fetch（多接口）
+  const urls=['/api/facts','/api/companies','http://127.0.0.1:8000/api/facts'];
+  for(const u of urls){
+    try{
+      const r=await fetch(u);
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const d=await r.json();
+      if(Array.isArray(d)&&d.length){ COMPANIES_LIST=d.map(x=>({ticker:x.ticker,name:x.name})); window.__compErr=null; return; }
+    }catch(e){ window.__compErr=u+' → '+e.message; }
+  }
 }
 function companyOptions(){
+  if(!COMPANIES_LIST.length) return '<option value="">（加载失败：'+(window.__compErr||'未知')+'）</option>';
   return COMPANIES_LIST.map(c=>'<option value="'+c.ticker+'">'+c.ticker+' · '+c.name+'</option>').join('');
 }
-function renderPreview(c){
+async function renderPreview(c){
   curCmd=c;
+  await loadCompanies();  // 先确保公司列表加载完，避免下拉框为空
   const p=document.getElementById('palettePreview');
   if(c.preview==='pipeline'){
     const steps=c.agents.map((ai,i)=>{const a=AGENT_PIPELINE[ai];
