@@ -1,28 +1,55 @@
 # -*- coding: utf-8 -*-
-"""数据拉取服务：从 yfinance 拉取股价/估值/财务数据，组装统一事实并入库。
+"""数据拉取服务 v2：从 yfinance 拉取数据，自己重算估值指标，带校验。
 
-核心设计：
-- 所有数据带 snapshot_at 时间戳，写入 current_facts（统一事实表）。
-- 港股/韩股当天未收盘的 NaN 行会被 dropna 掉，取最后有效收盘。
-- 价格拉取带 yf.download 回退，应对 history() 偶发失败。
-- 财务数据尽力提取，缺失项为 None（不编造）。
+v2 关键改进（修复 yfinance 数据质量问题）：
+- 不再信任 yfinance 的 bookValue/priceToBook（对 ADR 是坏值，如 ASML PB=1565）。
+- PB/ROE/PE 全部用财报原始数据重算：
+    ROE = 年度净利 / 股东权益（同币种，最稳）
+    PB  = 市值 / (股东权益 × 汇率)（ADR 需把报告币种权益换算到交易币种）
+    PE  = 市值 / TTM净利（TTM=最近4季净利之和）
+- 尽量不用 t.info（慢且会超时），价格/市值/股本走 fast_info。
+- 合理性检查：指标超出合理区间 → NULL（宁缺勿错，错数据会误导智能体）。
+- 港股/韩股当天未收盘 NaN 行 dropna。
 """
 import json
 import datetime
 import yfinance as yf
 
-# yfinance 财务指标名 → 我们的字段（带常见别名回退）
+# 财务指标名别名（yfinance 不同版本命名不一）
 _REV_KEYS    = ["Total Revenue", "Revenue", "Operating Revenue"]
 _GP_KEYS     = ["Gross Profit"]
 _OP_KEYS     = ["Operating Income", "EBIT"]
 _NI_KEYS     = ["Net Income", "Net Income Common Stockholders"]
 _FCF_KEYS    = ["Free Cash Flow"]
 _EQUITY_KEYS = ["Stockholders Equity", "Total Stockholder Equity",
-                "Stockholders Equity And Minority Interest"]
+                "Common Stock Equity", "Minority Interest"]
+
+# 合理性区间（超出 → NULL）
+BOUNDS = {
+    "pe_ttm": (-300, 300),
+    "pb": (-100, 100),          # 抓住 ASML 1565 这类坏值
+    "roe": (-200, 200),
+    "gross_margin": (-50, 100),
+    "operating_margin": (-80, 100),
+    "net_margin": (-80, 100),
+}
 
 
-def _pick(df, keys):
-    """从 yfinance 财务 DataFrame（index=指标名）安全取第一个匹配行的最新值。"""
+# ── 通用小工具 ──────────────────────────────────────
+def _f(v):
+    try:
+        return float(v) if v == v else None      # NaN != NaN
+    except (TypeError, ValueError):
+        return None
+
+def _i(v):
+    try:
+        return int(v) if v == v else None
+    except (TypeError, ValueError):
+        return None
+
+def _pick_latest(df, keys):
+    """从财报 DataFrame（index=指标名，列=日期，最新在前）取第一个匹配的最新值。"""
     if df is None or getattr(df, "empty", True):
         return None, None
     for k in keys:
@@ -35,6 +62,16 @@ def _pick(df, keys):
                     return None, None
     return None, None
 
+def _ttm_net_income(qinc):
+    """最近 4 季净利之和（TTM）。不足 4 季返回 None。"""
+    if qinc is None or getattr(qinc, "empty", True):
+        return None
+    for k in _NI_KEYS:
+        if k in qinc.index:
+            row = qinc.loc[k].dropna()
+            if len(row) >= 4:
+                return float(row.iloc[:4].sum())
+    return None
 
 def _pct(num, den):
     try:
@@ -45,78 +82,75 @@ def _pct(num, den):
         return None
 
 
-def _f(v):
+# ── 汇率 ────────────────────────────────────────────
+def get_fx(from_ccy: str, to_ccy: str):
+    """取汇率（如 EUR→USD）。同币种返回 1.0，失败返回 None。"""
+    if not from_ccy or not to_ccy or from_ccy == to_ccy:
+        return 1.0
     try:
-        return float(v) if v == v else None      # NaN != NaN
-    except (TypeError, ValueError):
-        return None
+        h = yf.Ticker(f"{from_ccy}{to_ccy}=X").history(period="5d")
+        if h is not None and not h.empty:
+            close = h["Close"].dropna()
+            if not close.empty:
+                return float(close.iloc[-1])
+    except Exception:
+        pass
+    return None
 
 
-def _i(v):
-    try:
-        return int(v) if v == v else None
-    except (TypeError, ValueError):
-        return None
-
-
+# ── 价格 ────────────────────────────────────────────
 def fetch_price_history(ticker: str, period: str = "1y"):
-    """拉取价格历史，带 download 回退，dropna 掉未收盘的当天行。"""
+    """价格历史，带 download 回退，dropna 掉未收盘当天行。"""
     hist = None
     try:
         hist = yf.Ticker(ticker).history(period=period)
     except Exception:
         hist = None
     if hist is None or hist.empty:
-        try:  # 回退：yf.download 有时更稳
+        try:
             hist = yf.download(ticker, period=period, auto_adjust=False, progress=False)
         except Exception:
             return None
     if hist is None or hist.empty:
         return None
-    # download 单标的也可能返回多级列，扁平化
     if hasattr(hist.columns, "nlevels") and hist.columns.nlevels > 1:
         hist.columns = hist.columns.get_level_values(0)
-    hist = hist.dropna(subset=["Close"])         # 关键修复：去掉当天未收盘 NaN
+    hist = hist.dropna(subset=["Close"])
     return hist if not hist.empty else None
 
 
-def fetch_valuation(ticker: str) -> dict:
-    """拉取估值指标（市值/PE/PB 等）。优先 fast_info，缺失项用 info 补。"""
-    t = yf.Ticker(ticker)
-    out = {"market_cap": None, "pe_ttm": None, "pb": None,
-           "dividend_yield": None, "currency": None}
+# ── 快速行情（fast_info，快且稳）─────────────────────
+def fetch_fast(ticker: str) -> dict:
+    out = {"price": None, "market_cap": None, "currency": None, "shares": None}
     try:
-        fi = t.fast_info
-        out["market_cap"] = _f(fi.market_cap) if hasattr(fi, "market_cap") else None
+        fi = yf.Ticker(ticker).fast_info
+        out["price"]      = _f(getattr(fi, "last_price", None))
+        out["market_cap"] = _f(getattr(fi, "market_cap", None))
         out["currency"]   = getattr(fi, "currency", None)
-    except Exception:
-        pass
-    try:
-        info = t.info
-        out["pe_ttm"]         = _f(info.get("trailingPE"))
-        out["pb"]             = _f(info.get("priceToBook"))
-        dy = _f(info.get("dividendYield"))
-        out["dividend_yield"] = round(dy * 100, 2) if dy else None
-        out["market_cap"]     = out["market_cap"] or _f(info.get("marketCap"))
-        out["currency"]       = out["currency"] or info.get("currency")
+        out["shares"]     = _f(getattr(fi, "shares", None))
     except Exception:
         pass
     return out
 
 
+# ── 财务原始数据 ────────────────────────────────────
 def fetch_financials(ticker: str) -> dict:
-    """拉取最新季度财务，返回字段字典 + 最新季度标签。"""
+    """提取营收/利润率/净利(TTM+年度)/股东权益/FCF。"""
     t = yf.Ticker(ticker)
-    inc = getattr(t, "quarterly_income_stmt", None)
-    bs  = getattr(t, "quarterly_balance_sheet", None)
-    cf  = getattr(t, "quarterly_cashflow", None)
+    inc_a  = getattr(t, "income_stmt", None)            # 年度利润表
+    qinc   = getattr(t, "quarterly_income_stmt", None)  # 季度利润表
+    bs     = getattr(t, "balance_sheet", None)          # 年度资产负债表
+    cf     = getattr(t, "quarterly_cashflow", None)     # 季度现金流
 
-    revenue, rev_date = _pick(inc, _REV_KEYS)
-    gp, _   = _pick(inc, _GP_KEYS)
-    op, _   = _pick(inc, _OP_KEYS)
-    ni, _   = _pick(inc, _NI_KEYS)
-    fcf, _  = _pick(cf, _FCF_KEYS)
-    equity, _ = _pick(bs, _EQUITY_KEYS)
+    revenue, rev_date = _pick_latest(qinc, _REV_KEYS)
+    gp, _   = _pick_latest(qinc, _GP_KEYS)
+    op, _   = _pick_latest(qinc, _OP_KEYS)
+    ni_q, _ = _pick_latest(qinc, _NI_KEYS)
+    fcf, _  = _pick_latest(cf, _FCF_KEYS)
+
+    ni_annual, _ = _pick_latest(inc_a, _NI_KEYS)        # 年度净利（算 ROE）
+    equity, _    = _pick_latest(bs, _EQUITY_KEYS)       # 最新股东权益
+    ni_ttm = _ttm_net_income(qinc)                      # TTM 净利（算 PE）
 
     latest_quarter = None
     if rev_date is not None:
@@ -130,39 +164,93 @@ def fetch_financials(ticker: str) -> dict:
         "revenue": revenue,
         "gross_margin": _pct(gp, revenue),
         "operating_margin": _pct(op, revenue),
-        "net_margin": _pct(ni, revenue),
+        "net_margin": _pct(ni_q, revenue),
         "fcf": fcf,
-        "roe": _pct(ni, equity),
-        "roic": None,   # 需更复杂的投入资本计算，Phase 1 暂略
+        "_ni_annual": ni_annual,
+        "_ni_ttm": ni_ttm,
+        "_equity": equity,
     }
 
 
-def build_current_facts(ticker: str) -> dict:
-    """汇总一家公司的统一事实（价格 + 估值 + 财务）。"""
+# ── 重算估值指标（核心修复）─────────────────────────
+def compute_indicators(fast: dict, fin: dict, report_ccy: str) -> dict:
+    """用财报原始数据重算 ROE/PB/PE，绕开 yfinance 坏字段。"""
+    mcap   = fast.get("market_cap")
+    equity = fin.get("_equity")
+    ni_ann = fin.get("_ni_annual")
+    ni_ttm = fin.get("_ni_ttm")
+    trade_ccy = fast.get("currency")
+
+    # ROE = 年度净利 / 股东权益（同报告币种，无需汇率，最稳）
+    roe = _pct(ni_ann, equity)
+
+    # PB = 市值 / (股东权益 × 汇率)，把报告币种权益换算到交易币种
+    pb = None
+    fx = get_fx(report_ccy, trade_ccy) if (report_ccy and trade_ccy) else None
+    if mcap and equity and fx:
+        pb = round(mcap / (equity * fx), 2)
+
+    # PE = 市值 / (TTM净利 × 汇率)，净利从报告币种换算到交易币种（与 PB 同口径）
+    pe = None
+    if mcap and ni_ttm and ni_ttm != 0 and fx:
+        pe = round(mcap / (ni_ttm * fx), 2)
+
+    return {"roe": roe, "pb": pb, "pe_ttm": pe, "_fx": fx}
+
+
+# ── 合理性检查（宁缺勿错）──────────────────────────
+def sanitize(facts: dict) -> dict:
+    for key, (lo, hi) in BOUNDS.items():
+        v = facts.get(key)
+        if v is not None and not (lo <= v <= hi):
+            facts[key] = None      # 超界 → NULL
+    return facts
+
+
+# ── 组装统一事实 ────────────────────────────────────
+def build_current_facts(ticker: str, report_currency: str = "USD") -> dict:
     hist = fetch_price_history(ticker)
-    val  = fetch_valuation(ticker)
+    fast = fetch_fast(ticker)
     fin  = fetch_financials(ticker)
+    ind  = compute_indicators(fast, fin, report_currency)
 
-    facts = {**val, **fin}
-    if hist is not None and not hist.empty:
-        last = hist.iloc[-1]
-        facts["price"]      = round(float(last["Close"]), 2)
-        facts["price_date"] = hist.index[-1].strftime("%Y-%m-%d")
-    else:
-        facts["price"], facts["price_date"] = None, None
+    facts = {
+        "price":      round(fast["price"], 2) if fast.get("price") else None,
+        "price_date": hist.index[-1].strftime("%Y-%m-%d") if (hist is not None and not hist.empty) else None,
+        "currency":   fast.get("currency"),
+        "market_cap": fast.get("market_cap"),
+        "pe_ttm":     ind.get("pe_ttm"),
+        "pb":         ind.get("pb"),
+        "ps_ttm":     None,
+        "ev_ebitda":  None,
+        "dividend_yield": None,
+        "latest_quarter": fin.get("latest_quarter"),
+        "revenue":    fin.get("revenue"),
+        "revenue_yoy": None,
+        "gross_margin": fin.get("gross_margin"),
+        "operating_margin": fin.get("operating_margin"),
+        "net_margin": fin.get("net_margin"),
+        "fcf":        fin.get("fcf"),
+        "roe":        ind.get("roe"),
+        "roic":       None,
+    }
+    facts = sanitize(facts)
 
-    # 原始备份：价格尾部用字符串日期键（json 安全），便于追溯
+    # 原始备份（json 安全：日期键转字符串）
     price_tail = {}
     if hist is not None and not hist.empty:
         price_tail = {ts.strftime("%Y-%m-%d"): round(float(v), 2)
                       for ts, v in hist["Close"].tail(5).items()}
-    raw = {"price_tail": price_tail, "valuation": val}
+    raw = {"price_tail": price_tail,
+           "recomputed": {"pe": ind.get("pe_ttm"), "pb": ind.get("pb"),
+                          "roe": ind.get("roe"), "fx": ind.get("_fx"),
+                          "equity": fin.get("_equity"), "ni_ttm": fin.get("_ni_ttm")}}
     facts["raw_json"] = json.dumps(raw, ensure_ascii=False, default=str)
-    facts["_hist"] = hist     # 内部传递用，不入 current_facts 列
+    facts["_hist"] = hist
     return facts
 
 
-# current_facts 的列（与 schema 对应）
+# ── 入库 ────────────────────────────────────────────
 _FACT_COLS = ["company_id", "price", "price_date", "currency", "market_cap",
               "pe_ttm", "pb", "ps_ttm", "ev_ebitda", "dividend_yield",
               "latest_quarter", "revenue", "revenue_yoy", "gross_margin",
@@ -171,10 +259,8 @@ _FACT_COLS = ["company_id", "price", "price_date", "currency", "market_cap",
 
 
 def store_facts(conn, company_id: int, facts: dict) -> None:
-    """把统一事实写入 current_facts + price_history，并记 fetch_log。"""
     hist = facts.pop("_hist", None)
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
     row = []
     for c in _FACT_COLS:
         if c == "company_id":
@@ -182,17 +268,15 @@ def store_facts(conn, company_id: int, facts: dict) -> None:
         elif c == "snapshot_at":
             row.append(now)
         elif c == "source":
-            row.append("yfinance")
+            row.append("yfinance-v2")
         else:
             row.append(facts.get(c))
-
-    placeholders = ",".join("?" for _ in _FACT_COLS)
-    update = ",".join(f"{c}=excluded.{c}" for c in _FACT_COLS if c != "company_id")
+    ph = ",".join("?" for _ in _FACT_COLS)
+    upd = ",".join(f"{c}=excluded.{c}" for c in _FACT_COLS if c != "company_id")
     conn.execute(
-        f"INSERT INTO current_facts ({','.join(_FACT_COLS)}) VALUES ({placeholders}) "
-        f"ON CONFLICT(company_id) DO UPDATE SET {update}", row)
+        f"INSERT INTO current_facts ({','.join(_FACT_COLS)}) VALUES ({ph}) "
+        f"ON CONFLICT(company_id) DO UPDATE SET {upd}", row)
 
-    # 写 price_history
     if hist is not None and not hist.empty:
         for ts, r in hist.iterrows():
             conn.execute(
@@ -205,5 +289,5 @@ def store_facts(conn, company_id: int, facts: dict) -> None:
     conn.execute(
         "INSERT INTO fetch_log (company_id,data_type,status,message) VALUES (?,?,?,?)",
         (company_id, "full", "success",
-         f"price={facts.get('price')} {facts.get('currency')} @ {facts.get('price_date')}"))
+         f"v2 price={facts.get('price')} PE={facts.get('pe_ttm')} PB={facts.get('pb')} ROE={facts.get('roe')}"))
     conn.commit()

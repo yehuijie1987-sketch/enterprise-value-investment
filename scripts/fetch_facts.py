@@ -9,12 +9,12 @@ from services.data_fetcher import build_current_facts, store_facts
 def main():
     init_db()
     conn = get_conn()
-    companies = conn.execute("SELECT id,ticker,name FROM companies ORDER BY id").fetchall()
+    companies = conn.execute("SELECT id,ticker,name,report_currency FROM companies ORDER BY id").fetchall()
     print(f"开始拉取 {len(companies)} 家公司的数据...\n")
     ok, fail = 0, 0
     for c in companies:
         try:
-            facts = build_current_facts(c["ticker"])
+            facts = build_current_facts(c["ticker"], c["report_currency"] or "USD")
             store_facts(conn, c["id"], facts)
             p = facts.get("price"); cur = facts.get("currency") or ""
             pe = facts.get("pe_ttm"); gm = facts.get("gross_margin")

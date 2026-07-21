@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS companies (
     name_en         TEXT,                           -- 英文名
     market          TEXT,                           -- 市场 NYSE/NASDAQ/HKEX/KRX
     currency        TEXT DEFAULT 'USD',             -- 交易货币
+    report_currency TEXT DEFAULT 'USD',             -- 财报报告货币（算PB需换算）
     sector          TEXT,                           -- 行业
     group_name      TEXT,                           -- 用户分组（七姐妹/半导体/中概股…）
     tracking_level  TEXT DEFAULT 'watch',           -- watch/coverage/holding/exited
