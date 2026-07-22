@@ -64,6 +64,14 @@ def _auto_trigger_scheduled():
         print(f"[自动触发] 失败: {e}")
 scheduler.add_job(_auto_trigger_scheduled, "cron", hour=AUTO_TRIGGER_HOUR, minute=AUTO_TRIGGER_MINUTE, id="auto_earnings")
 
+# 每周日 20:00 生成周报
+def _generate_weekly_scheduled():
+    try:
+        briefing.generate_weekly(use_agent=True)
+    except Exception as e:
+        print(f"[周报] 生成失败: {e}")
+scheduler.add_job(_generate_weekly_scheduled, "cron", day_of_week="sun", hour=20, minute=0, id="weekly_report")
+
 @app.on_event("startup")
 def _startup():
     scheduler.start()
@@ -308,3 +316,20 @@ def auto_trigger():
     """手动触发：扫描到期财报催化剂并自动发起财务趋势分析。"""
     res = automation.auto_trigger_earnings()
     return {"status": "ok", "triggered": len(res), "results": res}
+
+
+# ══════════ 周报 ══════════
+@app.post("/api/weekly/generate")
+def generate_weekly(use_agent: bool = True):
+    """手动生成周报。"""
+    b = briefing.generate_weekly(use_agent=use_agent)
+    return {"status": "ok", "date": b["date"], "generated_at": b["generated_at"]}
+
+
+@app.get("/api/weekly/latest")
+def latest_weekly():
+    """最新周报。"""
+    b = briefing.latest_weekly()
+    if not b:
+        raise HTTPException(404, "尚无周报，请先 POST /api/weekly/generate")
+    return b
