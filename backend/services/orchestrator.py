@@ -207,6 +207,14 @@ def _ingest(conn, ctx, result, result_path):
          result.get("intrinsic_value"), result.get("safety_margin"), result.get("key_conclusion")))
     conn.commit()
 
+    # 4. 催化剂
+    cats = result.get("catalysts") or []
+    for ct in cats:
+        if isinstance(ct, dict) and ct.get("event"):
+            conn.execute("INSERT INTO catalysts (company_id,date,event,direction,source_job) VALUES (?,?,?,?,?)",
+                         (cid, ct.get("date"), ct.get("event"), ct.get("direction"), job_id))
+    conn.commit()
+
 
 def get_job(job_id):
     conn = get_conn()

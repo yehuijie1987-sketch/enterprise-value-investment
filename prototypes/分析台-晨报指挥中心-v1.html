@@ -623,22 +623,7 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
           <div class="meta">07:58 汇总完毕 · 4 份简报</div>
         </div>
 
-        <div class="ceocard">
-          <div class="label">CEO 摘要 · 一页纸</div>
-          <h2>今日只需关注一件事：IBM 财报倒计时 2 天</h2>
-          <div class="summary">
-            组合整体平稳，无红色预警。<b>IBM Q2 财报将于 7/22 发布</b>，V3.0 报告中的可证伪条件
-            <b>「Q2 营收增速 &lt; 3% CC」</b>待验证——当前市场预期 <b class="num">+4.2% CC</b>。
-            若触发，风控将自动升级并召集会议。此外，<b>台积电 6 月营收创历史新高</b>，
-            行业研究员认为这进一步验证了 AI 算力需求的主线判断。
-          </div>
-          <div class="ceo-stats">
-            <div class="ceo-stat"><div class="v u" id="totalVal">$842,300</div><div class="k">组合总市值</div></div>
-            <div class="ceo-stat"><div class="v u">+1.2%</div><div class="k">昨日涨跌</div></div>
-            <div class="ceo-stat"><div class="v g">0 🔴</div><div class="k">红色预警</div></div>
-            <div class="ceo-stat"><div class="v" style="color:var(--risk)">1 🟠</div><div class="k">橙色预警</div></div>
-          </div>
-        </div>
+        <div class="ceocard" id="ceoCard"></div>
 
         <div style="margin:2px 16px 0;padding:15px 0 0;border-top:1px solid var(--line)">
           <div style="display:flex;align-items:center;justify-content:space-between">
@@ -1022,6 +1007,7 @@ document.querySelectorAll('.mode-tab').forEach(tab=>{
 /* ── live number tick ── */
 function liveTick(){
   const el=document.getElementById('totalVal');
+  if(!el) return;  // 晨报动态化后该写死元素已移除，跳过
   let base=842300;
   setInterval(()=>{
     base+=Math.round((Math.random()-0.42)*900);
@@ -1256,7 +1242,39 @@ const CATALYSTS=[
   note:'<span class="num">NT$280亿</span> 创历史新高 · <span class="num">+32% YoY</span>',res:'验证 AI 算力需求主线'},
 ];
 const IMP={key:['🔴 关键','st-key'],high:['🟠 重要','st-high'],mid:['⚪ 常规','st-mid']};
+function renderBriefing(){
+  const b=window.__INJECTED_BRIEFING__;
+  const card=document.getElementById('ceoCard');
+  if(!card) return;
+  if(!b){ card.innerHTML='<div class="label">CEO 摘要</div><h2>尚未生成今日晨报</h2><div class="summary">调用 <b>POST /api/briefing/generate</b> 生成晨报后刷新页面，或等待每日 07:00 自动生成。</div>'; return; }
+  const rb=b.role_briefs||{};
+  const names={risk:['风控专员','var(--risk)'],industry:['行业研究员','var(--industry)'],financial:['财务分析师','var(--financial)'],valuation:['估值分析师','var(--valuation)']};
+  let roleHtml='';
+  for(const k in names){ if(!rb[k]) continue;
+    roleHtml+='<div style="display:flex;gap:10px;padding:9px 0;border-top:1px solid rgba(212,168,83,.15)"><span style="color:'+names[k][1]+';font-weight:700;font-size:11px;flex-shrink:0;width:70px">'+names[k][0]+'</span><span style="font-size:12px;color:var(--dim);line-height:1.65">'+rb[k]+'</span></div>'; }
+  const mv=(b.movers||[]).slice(0,3).map(m=>m.ticker+' '+(m.chg>=0?'+':'')+m.chg+'%').join(' · ');
+  const nA=(b.alerts||[]).length, nC=(b.catalysts||[]).length;
+  const nc=b.data_status?b.data_status.company_count:'—';
+  card.innerHTML=
+    '<div class="label">CEO 摘要 · '+(b.generated_at||'')+'</div>'+
+    '<div class="summary" style="font-size:13.5px;line-height:1.9;margin-top:6px">'+b.ceo_summary+'</div>'+
+    (roleHtml?'<div style="margin-top:12px">'+roleHtml+'</div>':'')+
+    '<div class="ceo-stats">'+
+      '<div class="ceo-stat"><div class="v">'+nc+'</div><div class="k">监控公司</div></div>'+
+      '<div class="ceo-stat"><div class="v" style="color:'+(nA>0?'var(--risk)':'var(--down)')+'">'+nA+'</div><div class="k">预警</div></div>'+
+      '<div class="ceo-stat"><div class="v g">'+nC+'</div><div class="k">催化剂</div></div>'+
+      '<div class="ceo-stat"><div class="v" style="font-size:11px">'+mv+'</div><div class="k">异动 Top3</div></div>'+
+    '</div>';
+}
 function renderCatalysts(){
+  const b=window.__INJECTED_BRIEFING__;
+  if(b&&b.catalysts&&b.catalysts.length){
+    document.getElementById('catalysts').innerHTML=b.catalysts.map(c=>{
+      const dc=c.direction==='正面'?'var(--down)':c.direction==='负面'?'var(--up)':'var(--dim)';
+      return '<div class="cat-item"><div class="cat-when"><span class="cat-date">'+(c.date||'')+'</span></div><div class="cat-rail"><span class="cat-dot" style="--dc:'+dc+'"></span><span class="cat-line"></span></div><div class="cat-body"><div class="cat-top"><span class="cat-co">'+(c.ticker||'宏观')+'</span><span class="cat-title" style="font-size:12px">'+c.event+'</span><span class="cat-status" style="color:'+dc+'">'+(c.direction||'')+'</span></div></div></div>';
+    }).join('');
+    return;
+  }
   const sorted=[...CATALYSTS].sort((a,b)=>a.in-b.in);
   document.getElementById('catalysts').innerHTML=sorted.map(c=>{
     const isPast=c.in<0;
@@ -1530,7 +1548,7 @@ document.getElementById('paletteInput').addEventListener('keydown',e=>{if(e.key=
 document.getElementById('palette').addEventListener('click',e=>{if(e.target.id==='palette')closePalette();});
 
 /* ── init ── */
-renderTicker(); renderAgents(); renderCatalysts(); renderReports(); renderHoldings(); liveTick();
+renderTicker(); renderAgents(); renderBriefing(); renderCatalysts(); renderReports(); renderHoldings(); liveTick();
 </script>
 </body>
 </html>

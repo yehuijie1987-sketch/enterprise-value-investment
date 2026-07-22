@@ -13,6 +13,7 @@ import datetime
 from apscheduler.schedulers.background import BackgroundScheduler
 from services.refresher import refresh_all
 from services import orchestrator
+from services import briefing
 from pydantic import BaseModel
 
 app = FastAPI(title="企业价值投资分析台 API", version="0.1")
@@ -41,6 +42,15 @@ def _do_refresh(source="scheduled"):
 
 scheduler = BackgroundScheduler()
 scheduler.add_job(_do_refresh, "cron", hour=REFRESH_HOUR, minute=REFRESH_MINUTE, id="daily_refresh")
+
+# 每日 07:00 自动生成晨报（在 06:00 数据刷新之后）
+BRIEFING_HOUR, BRIEFING_MINUTE = 7, 0
+def _generate_briefing_scheduled():
+    try:
+        briefing.generate(use_agent=True)
+    except Exception as e:
+        print(f"[晨报] 生成失败: {e}")
+scheduler.add_job(_generate_briefing_scheduled, "cron", hour=BRIEFING_HOUR, minute=BRIEFING_MINUTE, id="daily_briefing")
 
 @app.on_event("startup")
 def _startup():
@@ -77,10 +87,19 @@ def index():
                   JOIN companies c ON c.id=fh.company_id ORDER BY fh.period"""):
         fins.setdefault(r["ticker"], []).append({k: r[k] for k in
             ("period", "revenue", "gross_margin", "operating_margin", "net_margin", "roe")})
+    # 最新晨报
+    brief_row = q("SELECT content FROM briefings WHERE briefing_type='morning' ORDER BY created_at DESC LIMIT 1")
+    briefing_content = None
+    if brief_row:
+        try:
+            briefing_content = _json.loads(brief_row[0]["content"])
+        except Exception:
+            briefing_content = None
     inject = ("<script>"
               "window.__INJECTED_COMPANIES__=" + _json.dumps(companies, ensure_ascii=False) + ";"
               "window.__INJECTED_FACTS__=" + _json.dumps(facts, ensure_ascii=False, default=str) + ";"
               "window.__INJECTED_FINANCIALS__=" + _json.dumps(fins, ensure_ascii=False, default=str) + ";"
+              "window.__INJECTED_BRIEFING__=" + _json.dumps(briefing_content, ensure_ascii=False, default=str) + ";"
               "</script>")
     html = html.replace("</head>", inject + "\n</head>", 1)
     return HTMLResponse(html)
@@ -210,3 +229,38 @@ def theses(ticker: str):
         raise HTTPException(404, "company not found")
     return q("""SELECT thesis_type, condition, indicator, threshold, check_frequency, status
                 FROM theses WHERE company_id=? ORDER BY id""", (cid[0]["id"],))
+
+
+# ══════════ 晨报 ══════════
+_briefing_status = {"running": False, "last": None}
+
+@app.post("/api/briefing/generate")
+def generate_briefing(use_agent: bool = True):
+    """异步生成晨报（后台线程，立即返回）。use_agent=false 只用模板（快）。"""
+    if _briefing_status["running"]:
+        return {"status": "already_running"}
+    def _run():
+        _briefing_status["running"] = True
+        try:
+            b = briefing.generate(use_agent=use_agent)
+            _briefing_status["last"] = b["generated_at"]
+        except Exception as e:
+            _briefing_status["last"] = f"error: {str(e)[:80]}"
+        finally:
+            _briefing_status["running"] = False
+    threading.Thread(target=_run, daemon=True).start()
+    return {"status": "started", "use_agent": use_agent}
+
+
+@app.get("/api/briefing/status")
+def briefing_status():
+    return _briefing_status
+
+
+@app.get("/api/briefing/latest")
+def latest_briefing():
+    """最新晨报。"""
+    b = briefing.latest()
+    if not b:
+        raise HTTPException(404, "尚无晨报，请先 POST /api/briefing/generate")
+    return b
