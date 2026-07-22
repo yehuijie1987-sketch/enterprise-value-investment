@@ -166,3 +166,26 @@ CREATE TABLE IF NOT EXISTS theses (
     created_at      TEXT DEFAULT (datetime('now','localtime')),
     updated_at      TEXT DEFAULT (datetime('now','localtime'))
 );
+
+-- ── 催化剂（分析报告回灌 + 晨报催化剂板块）──────────────
+CREATE TABLE IF NOT EXISTS catalysts (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id INTEGER REFERENCES companies(id) ON DELETE CASCADE,  -- NULL=市场/宏观级
+    date       TEXT,             -- 催化事件日期
+    event      TEXT,             -- 事件描述
+    direction  TEXT,             -- 正面/负面/中性
+    source_job TEXT,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_catalysts_date ON catalysts(date);
+
+-- ── 晨报 / 会议纪要 ──────────────────────────────
+CREATE TABLE IF NOT EXISTS briefings (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    briefing_type  TEXT,        -- morning/meeting/flash/weekly
+    date           TEXT,
+    title          TEXT,
+    content        TEXT,        -- 完整 briefing JSON
+    priority_items TEXT,        -- JSON: 需关注事项
+    created_at     TEXT DEFAULT (datetime('now','localtime'))
+);
