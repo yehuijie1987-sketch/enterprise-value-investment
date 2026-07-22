@@ -264,3 +264,21 @@ def latest_briefing():
     if not b:
         raise HTTPException(404, "尚无晨报，请先 POST /api/briefing/generate")
     return b
+
+
+# ══════════ 产业→公司交接 ══════════
+@app.get("/api/industry-context/{ticker}")
+def industry_context(ticker: str):
+    """某公司的产业→公司结构化交接（行业研究员产出）。"""
+    rows = q("""SELECT ic.*, c.name, c.ticker FROM industry_context ic
+                JOIN companies c ON c.id=ic.company_id WHERE c.ticker=?""", (ticker,))
+    if not rows:
+        raise HTTPException(404, f"{ticker} 尚无产业交接数据，请先发起 industry_handoff 分析")
+    return rows[0]
+
+
+@app.get("/api/industry-context")
+def industry_contexts():
+    """全部公司的产业交接。"""
+    return q("""SELECT ic.*, c.name, c.ticker FROM industry_context ic
+                JOIN companies c ON c.id=ic.company_id ORDER BY c.id""")
