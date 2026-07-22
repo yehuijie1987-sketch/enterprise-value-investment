@@ -34,3 +34,6 @@ tmp/
 
 # 编排管道中间产物（JSON 边车文件，可再生）
 data/results/
+
+# git worktree 隔离目录
+.worktrees/
