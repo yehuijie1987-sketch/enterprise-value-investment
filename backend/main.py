@@ -14,6 +14,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from services.refresher import refresh_all
 from services import orchestrator
 from services import briefing
+from services import automation
 from pydantic import BaseModel
 
 app = FastAPI(title="企业价值投资分析台 API", version="0.1")
@@ -51,6 +52,17 @@ def _generate_briefing_scheduled():
     except Exception as e:
         print(f"[晨报] 生成失败: {e}")
 scheduler.add_job(_generate_briefing_scheduled, "cron", hour=BRIEFING_HOUR, minute=BRIEFING_MINUTE, id="daily_briefing")
+
+# 每日 06:30 财报季自动触发分析（在 06:00 数据刷新后）
+AUTO_TRIGGER_HOUR, AUTO_TRIGGER_MINUTE = 6, 30
+def _auto_trigger_scheduled():
+    try:
+        res = automation.auto_trigger_earnings()
+        if res:
+            print(f"[自动触发] 财报季触发 {len(res)} 个分析: {[r.get('ticker') for r in res]}")
+    except Exception as e:
+        print(f"[自动触发] 失败: {e}")
+scheduler.add_job(_auto_trigger_scheduled, "cron", hour=AUTO_TRIGGER_HOUR, minute=AUTO_TRIGGER_MINUTE, id="auto_earnings")
 
 @app.on_event("startup")
 def _startup():
@@ -282,3 +294,17 @@ def industry_contexts():
     """全部公司的产业交接。"""
     return q("""SELECT ic.*, c.name, c.ticker FROM industry_context ic
                 JOIN companies c ON c.id=ic.company_id ORDER BY c.id""")
+
+
+# ══════════ 财报季自动触发 ══════════
+@app.get("/api/auto-trigger/preview")
+def auto_trigger_preview():
+    """预览：当前到期未触发的财报催化剂（不实际触发）。"""
+    return automation.auto_trigger_earnings(dry_run=True)
+
+
+@app.post("/api/auto-trigger")
+def auto_trigger():
+    """手动触发：扫描到期财报催化剂并自动发起财务趋势分析。"""
+    res = automation.auto_trigger_earnings()
+    return {"status": "ok", "triggered": len(res), "results": res}

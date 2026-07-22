@@ -175,6 +175,7 @@ CREATE TABLE IF NOT EXISTS catalysts (
     event      TEXT,             -- 事件描述
     direction  TEXT,             -- 正面/负面/中性
     source_job TEXT,
+    triggered_job TEXT,            -- 自动触发分析后的 job_id（防重复触发）
     created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_catalysts_date ON catalysts(date);
