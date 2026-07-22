@@ -46,6 +46,24 @@ RESULT_SCHEMA = {
     "report_path": "生成的 DOCX 报告相对路径（或 null）",
 }
 
+# ── 产业→公司交接结构化契约（演练缺口#2）──────────────
+HANDOFF_SCHEMA = {
+    "ticker": "公司代码",
+    "industry": "所属产业",
+    "sentiment": "景气状态：扩张/复苏/筑底/收缩",
+    "sentiment_detail": "景气说明（1-2句）",
+    "chain_position": "公司在产业链中的位置",
+    "transmission_direction": "传导方向：正面/负面/中性",
+    "transmission_strength": "传导强度：强/中/弱",
+    "transmission_lag": "传导时滞（如 1-2季）",
+    "transmission_path": "传导路径（如 AI需求→capex→设备→订单）",
+    "bottleneck": "当前瓶颈",
+    "key_indicators": [{"name": "指标名", "current": "当前值", "signal": "领先/同步/滞后"}],
+    "industry_thesis": "产业级核心判断（1-2句）",
+    "industry_risks": ["产业风险1", "产业风险2"],
+    "analyzed_at": "YYYY-MM-DD",
+}
+
 # ── 各任务类型对应的 skill 与说明 ──────────────────────────
 TASK_CONFIG = {
     "value_investment": {
@@ -63,6 +81,11 @@ TASK_CONFIG = {
         "desc": "风险评估：可证伪条件台账→压力测试（多情景）→组合风险暴露→魔鬼代言人（反方论证+事前验尸）→风控约束建议",
         "report_type": "risk",
     },
+    "industry_handoff": {
+        "skill": "industry-analyst",
+        "desc": "产业→公司结构化交接：产业景气、产业链定位、传导路径（方向/强度/时滞）、瓶颈、关键产业指标、产业级判断与风险",
+        "report_type": "industry",
+    },
 }
 
 
@@ -74,16 +97,59 @@ def _today():
     return datetime.datetime.now().strftime("%Y-%m-%d")
 
 
+def get_industry_context(ticker):
+    """读取公司的产业→公司结构化交接（行业研究员产出）。"""
+    conn = get_conn()
+    try:
+        r = conn.execute("""SELECT ic.* FROM industry_context ic
+            JOIN companies c ON c.id=ic.company_id WHERE c.ticker=?""", (ticker,)).fetchone()
+        return dict(r) if r else None
+    finally:
+        conn.close()
+
+
 def build_prompt(ticker, name, market, report_ccy, currency, task_type, job_id):
-    """构造给智能体的分析提示词。"""
+    """构造给智能体的分析提示词。产业交接用 HANDOFF_SCHEMA；公司分析注入产业背景。"""
     cfg = TASK_CONFIG[task_type]
-    schema_json = json.dumps(RESULT_SCHEMA, ensure_ascii=False, indent=2)
     result_file = f"data/results/{job_id}.json"
     report_file = f"reports/{ticker}_{cfg['report_type']}_{_today()}.docx"
-    return f"""你是「企业价值投资分析台」的分析智能体，正在执行一项自动化分析任务。
+    if task_type == "industry_handoff":
+        schema_json = json.dumps(HANDOFF_SCHEMA, ensure_ascii=False, indent=2)
+        task_block = (f"【任务】分析 {name} 所属产业的景气与产业链定位，产出【产业→公司结构化交接】。\n"
+            f"聚焦：产业景气状态、公司在产业链中的位置、产业需求如何传导到该公司（方向/强度/时滞/路径）、当前瓶颈、关键产业指标、产业级核心判断与风险。\n"
+            f"【使用 skill】industry-analyst（产业追踪框架）")
+        discipline_extra = f'- ticker 填 "{ticker}"，industry/sentiment/chain_position/transmission_*/bottleneck/industry_thesis 等尽量填全；key_indicators/industry_risks 为数组'
+        exec_steps = ("【执行步骤】\n"
+            "1. 运用 industry-analyst 方法论，聚焦分析该公司所属产业的景气与产业链定位（【无需写完整产业报告】，聚焦关键判断即可，可联网查最新产业数据）\n"
+            "2. 【关键·必须完成】用文件写入工具把结构化交接写成**合法 JSON** 到：\n"
+            f"   {result_file}\n"
+            "   JSON 字段结构严格如下（尽量填全；无法确定填 null；数组无内容填 []）：\n"
+            f"{schema_json}")
+    else:
+        schema_json = json.dumps(RESULT_SCHEMA, ensure_ascii=False, indent=2)
+        task_block = (f"【任务类型】{cfg['desc']}\n"
+            f"【使用 skill】{cfg['skill']}（请遵循该 skill 的完整框架与方法论）")
+        ctx = get_industry_context(ticker)
+        if ctx:
+            task_block += (f"\n\n【产业背景（行业研究员的结构化交接，请纳入第1章行业格局分析）】\n"
+                f"所属产业：{ctx.get('industry')}（景气：{ctx.get('sentiment')} — {ctx.get('sentiment_detail')}）\n"
+                f"产业链位置：{ctx.get('chain_position')}\n"
+                f"产业传导：方向 {ctx.get('transmission_direction')} / 强度 {ctx.get('transmission_strength')} / 时滞 {ctx.get('transmission_lag')}\n"
+                f"传导路径：{ctx.get('transmission_path')}\n"
+                f"当前瓶颈：{ctx.get('bottleneck')}\n"
+                f"产业核心判断：{ctx.get('industry_thesis')}")
+        discipline_extra = (f'- ticker 字段填 "{ticker}"，task_type 填 "{task_type}"，analyzed_at 填 "{_today()}"\n'
+            f'- falsifiable_conditions 必须是结构化数组，每项含 condition/indicator/threshold/check_frequency 四个键')
+        exec_steps = ("【执行步骤】\n"
+            "1. 按相应 skill 的框架完成完整、严谨的分析\n"
+            f"2. 生成中文 DOCX 报告，保存到 {report_file}\n"
+            "3. 【关键·必须完成】分析结束后，用文件写入工具把结构化结论写成**合法 JSON** 到：\n"
+            f"   {result_file}\n"
+            "   JSON 的字段结构严格如下（尽量填全；确实无法确定的数值填 null；数组字段无内容则填 []）：\n"
+            f"{schema_json}")
+    prompt = f"""你是「企业价值投资分析台」的分析智能体，正在执行一项自动化分析任务。
 
-【任务类型】{cfg['desc']}
-【使用 skill】{cfg['skill']}（请遵循该 skill 的完整框架与方法论）
+{task_block}
 【目标公司】{name}（代码 {ticker}，市场 {market}，报告币种 {report_ccy}，交易币种 {currency}）
 【当前日期】{_today()}
 
@@ -93,20 +159,14 @@ def build_prompt(ticker, name, market, report_ccy, currency, task_type, job_id):
 - 可用 sqlite3 命令查询（如 sqlite3 data/analysis.db "SELECT * FROM current_facts WHERE company_id=(SELECT id FROM companies WHERE ticker='{ticker}')"）
 - 也可联网获取最新财报/股价/新闻
 
-【执行步骤】
-1. 按 {cfg['skill']} skill 的框架完成完整、严谨的分析
-2. 生成中文 DOCX 报告，保存到 {report_file}
-3. 【关键·必须完成】分析结束后，用文件写入工具把结构化结论写成**合法 JSON** 到：
-   {result_file}
-   JSON 的字段结构严格如下（尽量填全；确实无法确定的数值填 null；数组字段无内容则填 []）：
-{schema_json}
+{exec_steps}
 
 【纪律】
 - {result_file} 必须是可被 json.loads 解析的合法 JSON，这是系统自动回灌数据库的唯一依据，务必保证格式正确
-- ticker 字段填 "{ticker}"，task_type 填 "{task_type}"，analyzed_at 填 "{_today()}"
-- falsifiable_conditions 必须是结构化数组，每项含 condition/indicator/threshold/check_frequency 四个键
+{discipline_extra}
 - 严格区分【报告事实】【管理层口径】【分析推断】【模型假设】，不得虚构数据
 - 完成后简短确认即可，无需在对话中复述全部内容"""
+    return prompt
 
 
 def start_analysis(ticker, task_type):
@@ -167,6 +227,35 @@ def _ingest(conn, ctx, result, result_path):
     cid = ctx["company_id"]
     job_id = ctx["job_id"]
     cfg = TASK_CONFIG[ctx["task_type"]]
+
+    # 0. 产业→公司交接：写入 industry_context（演练缺口#2）
+    if ctx["task_type"] == "industry_handoff":
+        ki = result.get("key_indicators")
+        ir = result.get("industry_risks")
+        conn.execute("""INSERT INTO industry_context
+            (company_id,industry,sentiment,sentiment_detail,chain_position,
+             transmission_direction,transmission_strength,transmission_lag,transmission_path,
+             bottleneck,key_indicators,industry_thesis,industry_risks,source_job,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(company_id) DO UPDATE SET
+              industry=excluded.industry, sentiment=excluded.sentiment, sentiment_detail=excluded.sentiment_detail,
+              chain_position=excluded.chain_position, transmission_direction=excluded.transmission_direction,
+              transmission_strength=excluded.transmission_strength, transmission_lag=excluded.transmission_lag,
+              transmission_path=excluded.transmission_path, bottleneck=excluded.bottleneck,
+              key_indicators=excluded.key_indicators, industry_thesis=excluded.industry_thesis,
+              industry_risks=excluded.industry_risks, source_job=excluded.source_job,
+              updated_at=datetime('now','localtime')""",
+            (cid, result.get("industry"), result.get("sentiment"), result.get("sentiment_detail"),
+             result.get("chain_position"), result.get("transmission_direction"), result.get("transmission_strength"),
+             result.get("transmission_lag"), result.get("transmission_path"), result.get("bottleneck"),
+             json.dumps(ki, ensure_ascii=False) if ki else None, result.get("industry_thesis"),
+             json.dumps(ir, ensure_ascii=False) if ir else None, job_id, _now()))
+        conn.execute("""INSERT INTO reports (company_id,report_type,title,file_path,rating,key_conclusion)
+            VALUES (?,?,?,?,?,?)""",
+            (cid, "industry", f"{ctx['name']}_产业交接_{result.get('analyzed_at','')}",
+             result.get("report_path"), result.get("sentiment"), result.get("industry_thesis")))
+        conn.commit()
+        return  # 产业交接不回灌估值/证伪
 
     # 1. 估值叠加（仅价值投资/财报任务有估值结论）
     if result.get("intrinsic_value") is not None or result.get("rating"):

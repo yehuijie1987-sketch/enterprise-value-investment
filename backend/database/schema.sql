@@ -189,3 +189,22 @@ CREATE TABLE IF NOT EXISTS briefings (
     priority_items TEXT,        -- JSON: 需关注事项
     created_at     TEXT DEFAULT (datetime('now','localtime'))
 );
+
+-- ── 产业→公司结构化交接（演练缺口#2：行业研究员产出，公司分析读取）──
+CREATE TABLE IF NOT EXISTS industry_context (
+    company_id             INTEGER PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+    industry               TEXT,    -- 所属产业
+    sentiment              TEXT,    -- 景气状态：扩张/复苏/筑底/收缩
+    sentiment_detail       TEXT,    -- 景气说明
+    chain_position         TEXT,    -- 公司在产业链中的位置
+    transmission_direction TEXT,    -- 传导方向：正面/负面/中性
+    transmission_strength  TEXT,    -- 传导强度：强/中/弱
+    transmission_lag       TEXT,    -- 传导时滞
+    transmission_path      TEXT,    -- 传导路径描述
+    bottleneck             TEXT,    -- 当前瓶颈
+    key_indicators         TEXT,    -- 关键产业指标（JSON 数组）
+    industry_thesis        TEXT,    -- 产业级核心判断
+    industry_risks         TEXT,    -- 产业级风险（JSON 数组）
+    source_job             TEXT,
+    updated_at             TEXT DEFAULT (datetime('now','localtime'))
+);
