@@ -1007,6 +1007,7 @@ document.querySelectorAll('.mode-tab').forEach(tab=>{
 /* ── live number tick ── */
 function liveTick(){
   const el=document.getElementById('totalVal');
+  if(!el) return;  // 晨报动态化后该写死元素已移除，跳过
   let base=842300;
   setInterval(()=>{
     base+=Math.round((Math.random()-0.42)*900);
