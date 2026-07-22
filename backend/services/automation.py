@@ -6,6 +6,7 @@
 """
 from database.db import get_conn
 from services.orchestrator import start_analysis
+from services import notifier
 
 
 def find_due_earnings():
@@ -45,6 +46,7 @@ def auto_trigger_earnings(dry_run=False):
             conn.commit()
             results.append({"ticker": ticker, "name": cats[0]["name"],
                             "catalysts": len(cats), "job_id": job_id})
+            notifier.notify_earnings_triggered(ticker, cats[0]["name"])
         except Exception as e:
             results.append({"ticker": ticker, "name": cats[0]["name"], "error": str(e)[:80]})
     conn.close()
