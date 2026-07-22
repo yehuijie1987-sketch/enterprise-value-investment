@@ -6,6 +6,7 @@
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from database.db import get_conn
 import threading
@@ -81,6 +82,19 @@ def _shutdown():
     scheduler.shutdown()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
+# ── PWA 静态资源 ──
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+@app.get("/manifest.json")
+def manifest():
+    return FileResponse(STATIC_DIR / "manifest.json", media_type="application/manifest+json")
+
+@app.get("/sw.js")
+def service_worker():
+    # service worker 必须在根路径返回，scope 才覆盖全站
+    return FileResponse(STATIC_DIR / "sw.js", media_type="application/javascript")
+
 PROTO = Path(__file__).resolve().parent.parent / "prototypes" / "分析台-晨报指挥中心-v1.html"
 
 
@@ -121,7 +135,20 @@ def index():
               "window.__INJECTED_FINANCIALS__=" + _json.dumps(fins, ensure_ascii=False, default=str) + ";"
               "window.__INJECTED_BRIEFING__=" + _json.dumps(briefing_content, ensure_ascii=False, default=str) + ";"
               "</script>")
-    html = html.replace("</head>", inject + "\n</head>", 1)
+    # PWA 标签
+    pwa_tags = ('<link rel="manifest" href="/manifest.json">'
+                '<meta name="theme-color" content="#0a0d12">'
+                '<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">'
+                '<link rel="icon" type="image/png" href="/static/favicon.png">'
+                '<meta name="apple-mobile-web-app-capable" content="yes">'
+                '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
+                '<meta name="apple-mobile-web-app-title" content="投资分析台">')
+    html = html.replace("</head>", pwa_tags + inject + "\n</head>", 1)
+    # service worker 注册
+    sw_reg = ('<script>if("serviceWorker" in navigator){'
+              'window.addEventListener("load",()=>{navigator.serviceWorker.register("/sw.js").catch(()=>{});});'
+              '}</script>')
+    html = html.replace("</body>", sw_reg + "\n</body>", 1)
     return HTMLResponse(html)
 
 

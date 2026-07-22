@@ -6,3 +6,4 @@ uvicorn>=0.29         # ASGI 服务器
 python-dateutil>=2.9  # 日期处理
 apscheduler
 openpyxl
+Pillow>=10.0        # PWA 图标生成
