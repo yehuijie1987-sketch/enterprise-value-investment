@@ -13,6 +13,7 @@ import uuid
 from pathlib import Path
 
 from database.db import get_conn
+from services import notifier
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 RESULTS_DIR = PROJECT_ROOT / "data" / "results"
@@ -214,6 +215,7 @@ def _run_job(ctx):
         conn.execute("UPDATE analysis_jobs SET status='done', result_path=?, report_path=?, finished_at=? WHERE id=?",
                      (str(result_path), result.get("report_path"), _now(), job_id))
         conn.commit()
+        notifier.notify_analysis_done(ctx["ticker"], ctx["task_type"], result.get("rating"))
     except Exception as e:
         conn.execute("UPDATE analysis_jobs SET status='error', error=?, finished_at=? WHERE id=?",
                      (str(e)[:500], _now(), job_id))
