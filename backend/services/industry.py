@@ -64,7 +64,7 @@ def industry_analyze(industry):
 - 最终的 JSON 直接作为最后回复输出，不要 markdown 代码块标记。"""
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     text = llm_client.chat_with_tools(messages, ANALYSIS_TOOLS, _execute_tool,
-                                      tier="strong", temperature=0.4, max_tokens=12000, max_iterations=15)
+                                      tier="strong", temperature=0.4, max_tokens=9000, max_iterations=8)
     return _extract_json(text)
 
 

@@ -150,16 +150,22 @@ ANALYSIS_TOOLS = [
 ]
 
 
-def _tool_web_search(args):
+def _tool_web_search(args, timeout=25):
     query = args.get("query", "")
     if not DDGS:
         return "搜索工具不可用"
-    try:
+    import concurrent.futures
+    def _do_search():
         with DDGS() as d:
-            results = list(d.text(query, max_results=5))
+            return list(d.text(query, max_results=5))
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
+            results = ex.submit(_do_search).result(timeout=timeout)
         if not results:
             return f"未找到'{query}'的相关结果"
         return "\n".join(f"- {r.get('title','')}\n  {r.get('body','')[:200]}" for r in results)
+    except concurrent.futures.TimeoutError:
+        return f"搜索超时（{timeout}s）：{query}"
     except Exception as e:
         return f"搜索失败：{str(e)[:100]}"
 
