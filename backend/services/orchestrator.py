@@ -15,6 +15,10 @@ from pathlib import Path
 from database.db import get_conn
 from services import notifier
 from services import llm_client
+try:
+    from duckduckgo_search import DDGS
+except Exception:
+    DDGS = None
 
 # V3.0/V3.1 分析框架路径（深度分析直连用）
 FRAMEWORK_PATHS = {
@@ -109,6 +113,126 @@ def industry_handoff_direct(ticker):
     result = llm_client.chat_json(prompt, tier="strong", web_search=True, temperature=0.4, max_tokens=4000)
     result["ticker"] = ticker
     return result
+
+
+# ── 工具定义（深度分析 tool calling 用）──────────────
+ANALYSIS_TOOLS = [
+    {"type": "function", "function": {
+        "name": "web_search",
+        "description": "联网搜索最新信息：财报数据、电话会议、行业新闻、股价、分析师观点。需要最新数据时调用。",
+        "parameters": {"type": "object", "properties": {
+            "query": {"type": "string", "description": "搜索关键词，如'IBM 2026 Q2 财报 营收'"}},
+            "required": ["query"]}}},
+    {"type": "function", "function": {
+        "name": "get_company_financials",
+        "description": "获取目标公司近四季财务数据（营收/毛利率/净利率/ROE等）和当前估值指标。",
+        "parameters": {"type": "object", "properties": {
+            "ticker": {"type": "string", "description": "股票代码"}}, "required": ["ticker"]}}},
+    {"type": "function", "function": {
+        "name": "get_industry_context",
+        "description": "获取公司所属产业的景气度、产业链位置、传导判断等产业背景。",
+        "parameters": {"type": "object", "properties": {
+            "ticker": {"type": "string", "description": "股票代码"}}, "required": ["ticker"]}}},
+]
+
+
+def _tool_web_search(args):
+    query = args.get("query", "")
+    if not DDGS:
+        return "搜索工具不可用"
+    try:
+        with DDGS() as d:
+            results = list(d.text(query, max_results=5))
+        if not results:
+            return f"未找到'{query}'的相关结果"
+        return "\n".join(f"- {r.get('title','')}\n  {r.get('body','')[:200]}" for r in results)
+    except Exception as e:
+        return f"搜索失败：{str(e)[:100]}"
+
+
+def _tool_company_financials(args):
+    ticker = args.get("ticker", "")
+    ctx, name = _gather_company_context_full(ticker)
+    return ctx
+
+
+def _tool_industry_context(args):
+    ticker = args.get("ticker", "")
+    conn = get_conn()
+    co = conn.execute("SELECT id FROM companies WHERE ticker=?", (ticker,)).fetchone()
+    if not co:
+        conn.close(); return f"{ticker} 不在追踪列表"
+    ind = conn.execute("SELECT * FROM industry_context WHERE company_id=?", (co["id"],)).fetchone()
+    conn.close()
+    if not ind:
+        return f"{ticker} 暂无产业交接数据"
+    return (f"产业：{ind['industry']}（景气：{ind['sentiment']} — {ind['sentiment_detail']}）\n"
+            f"产业链位置：{ind['chain_position']}\n"
+            f"传导：{ind['transmission_direction']}/{ind['transmission_strength']}/时滞{ind['transmission_lag']}\n"
+            f"传导路径：{ind['transmission_path']}\n瓶颈：{ind['bottleneck']}\n产业判断：{ind['industry_thesis']}")
+
+
+def _execute_tool(name, args):
+    if name == "web_search":
+        return _tool_web_search(args)
+    if name == "get_company_financials":
+        return _tool_company_financials(args)
+    if name == "get_industry_context":
+        return _tool_industry_context(args)
+    return f"未知工具：{name}"
+
+
+def deep_analyze_with_tools(ticker, task_type):
+    """带工具调用的深度分析：多轮搜索+查数据+迭代研究（研究更深入）。"""
+    framework = _load_framework(task_type)
+    ctx, name = _gather_company_context_full(ticker)
+    schema_json = json.dumps(RESULT_SCHEMA, ensure_ascii=False, indent=1)
+    task_desc = TASK_CONFIG[task_type]["desc"]
+    system = f"""{framework}
+
+你是资深价值投资分析师。请充分使用工具（web_search 查最新数据、get_company_financials 查财务、get_industry_context 查产业背景）做深入研究，多轮求证，不要凭空臆断。"""
+    user = f"""【分析任务】{task_desc}
+【目标公司】{name}（{ticker}）
+【当前日期】{_today()}
+【已备数据】
+{ctx}
+
+请调用工具查询最新财报和市场数据，按框架完成完整分析。研究充分后，只输出结构化 JSON 结论（字段如下，尽量填全）：
+{schema_json}
+最终的 JSON 不要放在工具调用里，直接作为最后回复输出，不要 markdown 标记。"""
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    text = llm_client.chat_with_tools(messages, ANALYSIS_TOOLS, _execute_tool,
+                                      tier="strong", temperature=0.3, max_tokens=8000, max_iterations=12)
+    return _extract_json(text)
+
+
+def _extract_json(text):
+    """从模型回复中鲁棒提取 JSON（处理 markdown 包裹、前后缀文字等）。"""
+    text = (text or "").strip()
+    # 去掉 markdown 代码块
+    if "```" in text:
+        parts = text.split("```")
+        for part in parts:
+            part = part.strip()
+            if part.startswith("json"):
+                part = part[4:].strip()
+            if part.startswith("{"):
+                text = part
+                break
+    # 直接尝试
+    try:
+        return json.loads(text)
+    except Exception:
+        pass
+    # 提取第一个 { 到最后一个 } 之间的内容
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end > start:
+        try:
+            return json.loads(text[start:end + 1])
+        except Exception:
+            pass
+    raise ValueError(f"无法从回复提取 JSON：{text[:100]}")
 
 
 def deep_analyze_direct(ticker, task_type):
@@ -326,7 +450,12 @@ def _run_job(ctx):
     try:
         # 全部任务类型走直连 API（彻底告别 codex exec）
         if ctx["task_type"] in ("value_investment", "financial_trend"):
-            result = deep_analyze_direct(ctx["ticker"], ctx["task_type"])
+            try:
+                result = deep_analyze_with_tools(ctx["ticker"], ctx["task_type"])
+            except Exception as te:
+                # tool calling 失败（如 JSON 解析失败），回退到可靠的直连版本
+                print(f"[分析] {ctx['ticker']} tool calling 失败，回退直连：{str(te)[:80]}")
+                result = deep_analyze_direct(ctx["ticker"], ctx["task_type"])
         elif ctx["task_type"] == "risk":
             result = risk_analyze_direct(ctx["ticker"])
         elif ctx["task_type"] == "industry_handoff":

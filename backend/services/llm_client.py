@@ -101,6 +101,33 @@ def chat_json(prompt, tier="fast", system=None, temperature=0.3, web_search=Fals
     return json.loads(text)
 
 
+def chat_with_tools(messages, tools, tool_executor, tier="strong", temperature=0.3,
+                    max_tokens=8000, max_iterations=12):
+    """带工具调用的 agent 循环。
+    tool_executor(name, args_dict) -> str 执行工具返回结果文本。
+    返回最终的文本回复。"""
+    client = get_client()
+    msgs = list(messages)
+    for _ in range(max_iterations):
+        resp = client.chat.completions.create(
+            model=MODELS[tier], messages=msgs, tools=tools,
+            temperature=temperature, max_tokens=max_tokens)
+        msg = resp.choices[0].message
+        if not msg.tool_calls:
+            return msg.content or ""
+        # 有工具调用：执行并把结果喂回
+        msgs.append(msg)
+        for tc in msg.tool_calls:
+            try:
+                args = json.loads(tc.function.arguments) if tc.function.arguments else {}
+                result = tool_executor(tc.function.name, args)
+            except Exception as e:
+                result = f"工具执行失败：{str(e)[:150]}"
+            msgs.append({"role": "tool", "tool_call_id": tc.id,
+                         "content": str(result)[:6000]})
+    return msgs[-1].get("content", "") if isinstance(msgs[-1], dict) else (msgs[-1].content or "")
+
+
 if __name__ == "__main__":
     # 自测
     print("测试直连 API...")
