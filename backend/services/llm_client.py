@@ -71,23 +71,26 @@ def get_client():
     return _client
 
 
-def chat(prompt, tier="fast", system=None, temperature=0.7, max_tokens=2000):
-    """直连 LLM 对话。tier: 'strong'(深度) / 'fast'(高频合成)。返回文本。"""
+def chat(prompt, tier="fast", system=None, temperature=0.7, max_tokens=2000, web_search=False):
+    """直连 LLM 对话。tier: 'strong'(深度) / 'fast'(高频合成)。
+    web_search=True 时启用阿里云百炼联网搜索（深度分析查财报/新闻用）。返回文本。"""
     client = get_client()
     messages = []
     if system:
         messages.append({"role": "system", "content": system})
     messages.append({"role": "user", "content": prompt})
-    resp = client.chat.completions.create(
-        model=MODELS[tier], messages=messages,
-        temperature=temperature, max_tokens=max_tokens)
+    kwargs = dict(model=MODELS[tier], messages=messages,
+                  temperature=temperature, max_tokens=max_tokens)
+    if web_search:
+        kwargs["extra_body"] = {"enable_search": True}   # 阿里云百炼联网搜索
+    resp = client.chat.completions.create(**kwargs)
     return resp.choices[0].message.content
 
 
-def chat_json(prompt, tier="fast", system=None, temperature=0.3):
+def chat_json(prompt, tier="fast", system=None, temperature=0.3, web_search=False, max_tokens=4000):
     """直连 LLM，要求返回 JSON，解析后返回 dict。"""
     sys_msg = (system or "") + "\n\n请只输出合法 JSON，不要任何额外文字或 markdown 代码块标记。"
-    text = chat(prompt, tier=tier, system=sys_msg, temperature=temperature)
+    text = chat(prompt, tier=tier, system=sys_msg, temperature=temperature, web_search=web_search, max_tokens=max_tokens)
     # 清理可能的 markdown 代码块标记
     text = text.strip()
     if text.startswith("```"):

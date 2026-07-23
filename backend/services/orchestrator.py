@@ -14,6 +14,73 @@ from pathlib import Path
 
 from database.db import get_conn
 from services import notifier
+from services import llm_client
+
+# V3.0/V3.1 分析框架路径（深度分析直连用）
+FRAMEWORK_PATHS = {
+    "value_investment": Path.home() / ".codex/skills/value-investment-analyst/references/价值投资分析框架_V3.0_完整版.md",
+    "financial_trend": Path.home() / ".codex/skills/financial-analyst/references/财报趋势深度解读_Prompt_V3.1.md",
+}
+
+
+def _load_framework(task_type):
+    """加载分析框架 markdown。"""
+    path = FRAMEWORK_PATHS.get(task_type)
+    try:
+        if path and path.exists():
+            return path.read_text(encoding="utf-8")
+    except Exception:
+        pass
+    return ""
+
+
+def _gather_company_context_full(ticker):
+    """深度分析用的公司上下文（含近四季财务）。"""
+    conn = get_conn()
+    co = conn.execute("SELECT * FROM companies WHERE ticker=?", (ticker,)).fetchone()
+    if not co:
+        conn.close()
+        return f"公司 {ticker} 不在追踪列表。", None
+    cid = co["id"]
+    f = conn.execute("SELECT * FROM current_facts WHERE company_id=?", (cid,)).fetchone()
+    fins = conn.execute("""SELECT period,revenue,gross_margin,operating_margin,net_margin,roe
+        FROM financial_history WHERE company_id=? ORDER BY period DESC LIMIT 4""", (cid,)).fetchall()
+    ind = conn.execute("SELECT * FROM industry_context WHERE company_id=?", (cid,)).fetchone()
+    conn.close()
+    lines = [f"公司：{co['name']}（{ticker}，{co['group_name']}，报告币种 {co['report_currency']}）"]
+    if f:
+        lines.append(f"现价 {f['price']} {f['currency']} | PE {f['pe_ttm']} | PB {f['pb']} | ROE {f['roe']}% | 毛利率 {f['gross_margin']}% | 市值 {round((f['market_cap'] or 0)/1e9,1)}B")
+    if fins:
+        lines.append("近四季：" + "；".join(f"{r['period']}营收{round(r['revenue']/1e8,1) if r['revenue'] else '?'}亿/毛利{r['gross_margin']}%/净利{r['net_margin']}%" for r in fins))
+    if ind:
+        lines.append(f"产业：{ind['industry']}（景气{ind['sentiment']}）| 传导{ind['transmission_direction']}/{ind['transmission_strength']} | 瓶颈：{ind['bottleneck']}")
+    return "\n".join(lines), co['name']
+
+
+def deep_analyze_direct(ticker, task_type):
+    """直连 API 深度分析：加载框架 + 联网搜索 + 结构化输出（生产可用，不依赖 codex）。"""
+    framework = _load_framework(task_type)
+    ctx, name = _gather_company_context_full(ticker)
+    schema_json = json.dumps(RESULT_SCHEMA, ensure_ascii=False, indent=1)
+    task_desc = TASK_CONFIG[task_type]["desc"]
+    prompt = f"""{framework}
+
+════════════════════════════════════════
+【本次分析任务】{task_desc}
+【目标公司】{name}（{ticker}）
+【当前日期】{_today()}
+【系统已备公司数据】
+{ctx}
+
+请联网查询该公司最新财报、电话会议、股价与市场数据，按上述框架完成完整、严谨的分析。
+
+【输出要求】分析完成后，只输出一个结构化 JSON 结论（用于回灌系统），字段结构如下（尽量填全，无法确定填 null，数组无内容填 []）：
+{schema_json}
+
+只输出这个合法 JSON，不要任何额外文字或 markdown 标记。"""
+    return llm_client.chat_json(prompt, tier="strong", web_search=True, temperature=0.3, max_tokens=8000)
+
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 RESULTS_DIR = PROJECT_ROOT / "data" / "results"
@@ -194,23 +261,30 @@ def start_analysis(ticker, task_type):
 
 
 def _run_job(ctx):
-    """后台执行：codex exec 跑 skill → 解析结果 → 回灌。"""
+    """后台执行分析任务 → 解析结果 → 回灌。
+    价值投资/财报趋势走直连 API（生产可用）；风险/产业交接暂用 codex exec。"""
     job_id = ctx["job_id"]
     conn = get_conn()
     conn.execute("UPDATE analysis_jobs SET status='running' WHERE id=?", (job_id,))
     conn.commit()
-    prompt = build_prompt(ctx["ticker"], ctx["name"], ctx["market"],
-                          ctx["report_ccy"], ctx["currency"], ctx["task_type"], job_id)
     result_path = RESULTS_DIR / f"{job_id}.json"
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     try:
-        cmd = [CODEX_BIN, "exec", "--ephemeral", "--skip-git-repo-check",
-               "--sandbox", "workspace-write", "-C", str(PROJECT_ROOT), prompt]
-        proc = subprocess.run(cmd, capture_output=True, text=True,
-                              timeout=2400, cwd=str(PROJECT_ROOT))  # 40 分钟超时
-        if not result_path.exists():
-            raise RuntimeError(f"智能体未产出结果文件。codex 退出码 {proc.returncode}。"
-                               f"stderr 尾部: {proc.stderr[-500:]}")
-        result = json.loads(result_path.read_text(encoding="utf-8"))
+        if ctx["task_type"] in ("value_investment", "financial_trend"):
+            # 直连 API 深度分析（联网搜索 + 框架 + 结构化输出）
+            result = deep_analyze_direct(ctx["ticker"], ctx["task_type"])
+            result_path.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+        else:
+            # risk / industry_handoff 暂用 codex exec（待切直连）
+            prompt = build_prompt(ctx["ticker"], ctx["name"], ctx["market"],
+                                  ctx["report_ccy"], ctx["currency"], ctx["task_type"], job_id)
+            cmd = [CODEX_BIN, "exec", "--ephemeral", "--skip-git-repo-check",
+                   "--sandbox", "workspace-write", "-C", str(PROJECT_ROOT), "-"]
+            proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
+                                  timeout=2400, cwd=str(PROJECT_ROOT))
+            if not result_path.exists():
+                raise RuntimeError(f"智能体未产出结果文件。codex 退出码 {proc.returncode}。stderr: {(proc.stderr or '')[-300:]}")
+            result = json.loads(result_path.read_text(encoding="utf-8"))
         _ingest(conn, ctx, result, str(result_path))
         conn.execute("UPDATE analysis_jobs SET status='done', result_path=?, report_path=?, finished_at=? WHERE id=?",
                      (str(result_path), result.get("report_path"), _now(), job_id))
