@@ -16,6 +16,7 @@ from services.refresher import refresh_all
 from services import orchestrator
 from services import briefing
 from services import automation
+from services import meeting
 from pydantic import BaseModel
 
 app = FastAPI(title="企业价值投资分析台 API", version="0.1")
@@ -360,3 +361,64 @@ def latest_weekly():
     if not b:
         raise HTTPException(404, "尚无周报，请先 POST /api/weekly/generate")
     return b
+
+
+# ══════════ 智能体群聊会议 ══════════
+class MeetingStartReq(BaseModel):
+    topic: str
+    ticker: str
+
+class MeetingSpeakReq(BaseModel):
+    content: str
+
+_meeting_busy = set()   # 正在发言/推进的会议 id
+
+
+@app.post("/api/meeting/start")
+def meeting_start(req: MeetingStartReq):
+    mid = meeting.start_meeting(req.topic, req.ticker)
+    return {"meeting_id": mid}
+
+
+@app.get("/api/meeting/{mid}")
+def meeting_get(mid: str):
+    meta = meeting.get_meeting_meta(mid)
+    if not meta:
+        raise HTTPException(404, "meeting not found")
+    msgs = meeting.get_messages(mid)
+    next_sp = meeting.get_next_speaker(mid)
+    return {**meta, "messages": msgs, "busy": mid in _meeting_busy,
+            "next_speaker": next_sp[0] if next_sp else None}
+
+
+def _run_meeting_op(mid, fn, *args):
+    if mid in _meeting_busy:
+        return {"status": "busy"}
+    def _run():
+        _meeting_busy.add(mid)
+        try:
+            fn(mid, *args)
+        except Exception as e:
+            print(f"[会议] {mid} 操作失败: {e}")
+        finally:
+            _meeting_busy.discard(mid)
+    threading.Thread(target=_run, daemon=True).start()
+    return {"status": "started"}
+
+
+@app.post("/api/meeting/{mid}/advance")
+def meeting_advance(mid: str):
+    """推进到下一位发言者（后台）。"""
+    return _run_meeting_op(mid, meeting.advance)
+
+
+@app.post("/api/meeting/{mid}/ceo-speak")
+def meeting_ceo_speak(mid: str, req: MeetingSpeakReq):
+    """CEO 插话（后台，触发相关智能体回应）。"""
+    return _run_meeting_op(mid, meeting.ceo_speak, req.content)
+
+
+@app.post("/api/meeting/{mid}/close")
+def meeting_close(mid: str):
+    """结束会议并生成决议（后台）。"""
+    return _run_meeting_op(mid, meeting.close_meeting)
