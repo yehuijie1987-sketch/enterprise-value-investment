@@ -8,3 +8,4 @@ apscheduler
 openpyxl
 Pillow>=10.0        # PWA 图标生成
 openai>=1.0  # 直连 LLM API（OpenAI 兼容）
+python-docx>=1.0  # DOCX 报告生成

@@ -17,6 +17,7 @@ from services import orchestrator
 from services import briefing
 from services import automation
 from services import meeting
+from services import industry
 from pydantic import BaseModel
 
 app = FastAPI(title="企业价值投资分析台 API", version="0.1")
@@ -422,3 +423,41 @@ def meeting_ceo_speak(mid: str, req: MeetingSpeakReq):
 def meeting_close(mid: str):
     """结束会议并生成决议（后台）。"""
     return _run_meeting_op(mid, meeting.close_meeting)
+
+
+# ══════════ 产业深度分析 ══════════
+class IndustryReq(BaseModel):
+    industry: str   # 产业名，如"半导体"、"AI算力"、"新能源车"
+
+
+@app.post("/api/industry/analyze")
+def industry_analyze(req: IndustryReq):
+    """触发产业深度分析（后台）。产业研究员遵循 industry-analyst 框架，产出 DOCX 报告 + 回灌。"""
+    import uuid as _uuid
+    job_id = "ind_" + _uuid.uuid4().hex[:10]
+    conn = None
+    from database.db import get_conn as _gc
+    conn = _gc()
+    conn.execute("INSERT INTO analysis_jobs (id,ticker,task_type,status) VALUES (?,?,?,?)",
+                 (job_id, req.industry, "industry_analysis", "running"))
+    conn.commit()
+    conn.close()
+
+    def _run():
+        from database.db import get_conn as _gc2
+        c = _gc2()
+        try:
+            res = industry.run_industry_analysis(req.industry)
+            c.execute("UPDATE analysis_jobs SET status='done', report_path=?, finished_at=? WHERE id=?",
+                      (res["report_path"], __import__('datetime').datetime.now().strftime("%Y-%m-%d %H:%M:%S"), job_id))
+            c.commit()
+            print(f"[产业分析] {req.industry} 完成，回灌 {len(res['updated_companies'])} 家公司：{res['updated_companies']}")
+        except Exception as e:
+            c.execute("UPDATE analysis_jobs SET status='error', error=?, finished_at=? WHERE id=?",
+                      (str(e)[:500], __import__('datetime').datetime.now().strftime("%Y-%m-%d %H:%M:%S"), job_id))
+            c.commit()
+            print(f"[产业分析] {req.industry} 失败：{e}")
+        finally:
+            c.close()
+    threading.Thread(target=_run, daemon=True).start()
+    return {"status": "started", "job_id": job_id, "industry": req.industry}

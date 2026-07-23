@@ -76,11 +76,11 @@ HANDOFF_SCHEMA = {
 
 
 def risk_analyze_direct(ticker):
-    """直连 API 风险评估：压力测试 + 魔鬼代言人 + 可证伪条件。"""
+    """风险评估（tool calling 多轮研究）：压力测试 + 魔鬼代言人 + 可证伪条件。"""
     ctx, name = _gather_company_context_full(ticker)
     schema_json = json.dumps(RESULT_SCHEMA, ensure_ascii=False, indent=1)
-    prompt = f"""你是投资小组的【风控专员】，是团队的反对派。对 {name}（{ticker}）做风险评估。
-
+    system = f"""你是投资小组的【风控专员】，是团队的反对派。请充分使用工具（web_search 查风险因素/最新负面信息、get_company_financials 查财务、get_industry_context 查产业风险）做深入风险评估，多轮求证。"""
+    user = f"""【风险评估任务】对 {name}（{ticker}）做风险评估。
 【公司数据】
 {ctx}
 
@@ -90,27 +90,41 @@ def risk_analyze_direct(ticker):
 3. 可证伪条件：列出需监控的指标 + 触发阈值。
 4. 风控结论：风险等级 + 仓位约束建议。
 
-请联网查询最新数据。【输出】只输出结构化 JSON（字段如下，重点填 rating/main_risks/falsifiable_conditions/key_conclusion）：
+请调用工具查询最新风险因素和负面信息。研究充分后，只输出结构化 JSON（重点填 rating/main_risks/falsifiable_conditions/key_conclusion）：
 {schema_json}
-只输出合法 JSON，不要额外文字。"""
-    return llm_client.chat_json(prompt, tier="strong", web_search=True, temperature=0.4, max_tokens=6000)
+最终 JSON 直接作为最后回复输出，不要 markdown 标记。"""
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    try:
+        text = llm_client.chat_with_tools(messages, ANALYSIS_TOOLS, _execute_tool,
+                                          tier="strong", temperature=0.4, max_tokens=6000, max_iterations=10)
+        return _extract_json(text)
+    except Exception as e:
+        print(f"[风控] {ticker} tool calling 失败，回退单次搜索：{str(e)[:60]}")
+        return llm_client.chat_json(user, tier="strong", web_search=True, temperature=0.4, max_tokens=6000)
 
 
 def industry_handoff_direct(ticker):
-    """直连 API 产业→公司交接：产业景气 + 产业链定位 + 传导。"""
+    """产业→公司交接（tool calling 多轮研究）：产业景气 + 产业链定位 + 传导。"""
     ctx, name = _gather_company_context_full(ticker)
     schema_json = json.dumps(HANDOFF_SCHEMA, ensure_ascii=False, indent=1)
-    prompt = f"""你是投资小组的【行业研究员】。对 {name}（{ticker}）所属产业做结构化交接分析。
-
+    system = f"""你是投资小组的【行业研究员】。请充分使用工具（web_search 查产业数据/政策/技术进展、get_company_financials 查公司、get_industry_context 查已有产业判断）做深入产业分析，多轮求证。"""
+    user = f"""【产业交接任务】对 {name}（{ticker}）所属产业做结构化交接分析。
 【公司数据】
 {ctx}
 
 【任务】分析该公司所属产业：产业景气状态、公司在产业链中的位置、产业需求如何传导到该公司（方向/强度/时滞/路径）、当前瓶颈、关键产业指标、产业级核心判断与风险。
 
-请联网查询最新产业数据。【输出】只输出结构化 JSON（字段如下）：
+请调用工具查询最新产业数据。研究充分后，只输出结构化 JSON：
 {schema_json}
-只输出合法 JSON，不要额外文字。"""
-    result = llm_client.chat_json(prompt, tier="strong", web_search=True, temperature=0.4, max_tokens=4000)
+最终 JSON 直接作为最后回复输出，不要 markdown 标记。"""
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    try:
+        text = llm_client.chat_with_tools(messages, ANALYSIS_TOOLS, _execute_tool,
+                                          tier="strong", temperature=0.4, max_tokens=4000, max_iterations=10)
+        result = _extract_json(text)
+    except Exception as e:
+        print(f"[产业] {ticker} tool calling 失败，回退单次搜索：{str(e)[:60]}")
+        result = llm_client.chat_json(user, tier="strong", web_search=True, temperature=0.4, max_tokens=4000)
     result["ticker"] = ticker
     return result
 
