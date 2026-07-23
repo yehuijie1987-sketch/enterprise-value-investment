@@ -1,0 +1,108 @@
+# -*- coding: utf-8 -*-
+"""直连 LLM API 客户端（生产可用，不依赖 codex）。
+
+用 OpenAI 兼容接口直连阿里云百炼 Token Plan（或其他 OpenAI 兼容服务）。
+生产部署时把 API key 配成环境变量即可，系统可部署到任何服务器。
+
+配置优先级：环境变量 > .env 文件 > codex auth.json（本地开发兜底）
+"""
+import os
+import json
+from pathlib import Path
+from openai import OpenAI
+
+# 阿里云百炼 Token Plan（OpenAI 兼容）
+DEFAULT_BASE_URL = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
+
+# 模型分级（可按需调整）：强模型做深度分析，轻量模型做高频合成
+MODELS = {
+    "strong": os.getenv("LLM_MODEL_STRONG", "qwen3.8-max-preview"),  # 深度分析
+    "fast":   os.getenv("LLM_MODEL_FAST", "qwen3.8-max-preview"),    # 会议发言/摘要（可换更快的模型）
+}
+
+
+def _read_env_file():
+    """从项目根目录 .env 读取配置。"""
+    env_path = Path(__file__).resolve().parent.parent.parent / ".env"
+    cfg = {}
+    if env_path.exists():
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                cfg[k.strip()] = v.strip().strip('"').strip("'")
+    return cfg
+
+
+def _read_codex_auth_key():
+    """本地开发兜底：从 codex auth.json 读 key（生产环境不用这个）。"""
+    auth_path = Path.home() / ".codex" / "auth.json"
+    try:
+        if auth_path.exists():
+            d = json.loads(auth_path.read_text(encoding="utf-8"))
+            return d.get("OPENAI_API_KEY")
+    except Exception:
+        pass
+    return None
+
+
+def _get_credentials():
+    """获取 API key 和 base_url。优先级：环境变量 > .env > codex auth。"""
+    env_file = _read_env_file()
+    api_key = os.getenv("DASHSCOPE_API_KEY") or os.getenv("OPENAI_API_KEY") \
+        or env_file.get("DASHSCOPE_API_KEY") or env_file.get("OPENAI_API_KEY")
+    base_url = os.getenv("LLM_BASE_URL") or env_file.get("LLM_BASE_URL") or DEFAULT_BASE_URL
+    if not api_key:
+        api_key = _read_codex_auth_key()  # 本地开发兜底
+    return api_key, base_url
+
+
+_client = None
+
+def get_client():
+    global _client
+    if _client is None:
+        api_key, base_url = _get_credentials()
+        if not api_key:
+            raise RuntimeError(
+                "未配置 LLM API key。生产环境请设置环境变量 DASHSCOPE_API_KEY，"
+                "或在项目根目录 .env 文件中配置。")
+        _client = OpenAI(api_key=api_key, base_url=base_url)
+    return _client
+
+
+def chat(prompt, tier="fast", system=None, temperature=0.7, max_tokens=2000):
+    """直连 LLM 对话。tier: 'strong'(深度) / 'fast'(高频合成)。返回文本。"""
+    client = get_client()
+    messages = []
+    if system:
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": prompt})
+    resp = client.chat.completions.create(
+        model=MODELS[tier], messages=messages,
+        temperature=temperature, max_tokens=max_tokens)
+    return resp.choices[0].message.content
+
+
+def chat_json(prompt, tier="fast", system=None, temperature=0.3):
+    """直连 LLM，要求返回 JSON，解析后返回 dict。"""
+    sys_msg = (system or "") + "\n\n请只输出合法 JSON，不要任何额外文字或 markdown 代码块标记。"
+    text = chat(prompt, tier=tier, system=sys_msg, temperature=temperature)
+    # 清理可能的 markdown 代码块标记
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("```")[1]
+        if text.startswith("json"):
+            text = text[4:]
+        text = text.strip()
+    return json.loads(text)
+
+
+if __name__ == "__main__":
+    # 自测
+    print("测试直连 API...")
+    try:
+        r = chat("用一句话介绍你自己", tier="fast", max_tokens=100)
+        print("  ✓ 直连成功:", r[:80])
+    except Exception as e:
+        print("  ✗ 失败:", str(e)[:150])

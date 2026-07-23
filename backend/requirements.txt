@@ -7,3 +7,4 @@ python-dateutil>=2.9  # 日期处理
 apscheduler
 openpyxl
 Pillow>=10.0        # PWA 图标生成
+openai>=1.0  # 直连 LLM API（OpenAI 兼容）

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from database.db import get_conn
 from services.orchestrator import CODEX_BIN, PROJECT_ROOT, RESULTS_DIR
+from services import llm_client
 
 
 def _today():
@@ -82,10 +83,7 @@ def generate(use_agent=True):
 
 
 def _run_briefing_agent(facts):
-    """codex exec 合成 CEO 摘要 + 四角色简报。"""
-    job_id = "brief_" + uuid.uuid4().hex[:8]
-    result_file = RESULTS_DIR / f"{job_id}.json"
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    """直连 LLM 合成 CEO 摘要 + 四角色简报（秒级）。"""
     facts_json = json.dumps(facts, ensure_ascii=False, indent=1, default=str)
     schema = {"ceo_summary": "3-5句CEO摘要",
               "role_briefs": {"risk": "风控一句话", "industry": "行业一句话",
@@ -99,15 +97,9 @@ def _run_briefing_agent(facts):
 1. ceo_summary：写给 CEO 的摘要（3-5句），点明今天最该关注什么（异动/预警/催化剂），简洁有力，不要套话。
 2. role_briefs：四个角色各一句话简报（risk风控 / industry行业 / financial财务 / valuation估值）。
 
-【输出】用文件工具把结果写成合法 JSON 到 {result_file}，格式：
-{json.dumps(schema, ensure_ascii=False, indent=1)}
-只写这个文件，不要做其他事。"""
-    cmd = [CODEX_BIN, "exec", "--ephemeral", "--skip-git-repo-check",
-           "--sandbox", "workspace-write", "-C", str(PROJECT_ROOT), prompt]
-    subprocess.run(cmd, capture_output=True, text=True, timeout=600, cwd=str(PROJECT_ROOT))
-    if result_file.exists():
-        return json.loads(result_file.read_text(encoding="utf-8"))
-    raise RuntimeError("智能体未产出摘要文件")
+【输出】直接输出合法 JSON（不要写文件，不要 markdown 标记），格式：
+{json.dumps(schema, ensure_ascii=False, indent=1)}"""
+    return llm_client.chat_json(prompt, tier="fast", temperature=0.5)
 
 
 def _store(briefing):
@@ -191,11 +183,7 @@ def _weekly_template(f):
 
 
 def _run_weekly_agent(facts):
-    """codex exec 合成周报摘要。"""
-    import uuid as _uuid
-    job_id = "weekly_" + _uuid.uuid4().hex[:8]
-    result_file = RESULTS_DIR / f"{job_id}.json"
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    """直连 LLM 合成周报摘要（秒级）。"""
     facts_json = json.dumps(facts, ensure_ascii=False, indent=1, default=str)
     prompt = f"""你是「企业价值投资分析台」的周报汇总智能体。基于以下本周数据生成周报摘要。
 
@@ -204,13 +192,8 @@ def _run_weekly_agent(facts):
 
 【任务】写一段 weekly_summary（4-6句）：本周市场概览（领涨领跌）、完成的分析、需关注的预警、下周关键催化剂。简洁有力，给 CEO 看。
 
-【输出】用文件工具把 {{"weekly_summary": "..."}} 写成合法 JSON 到 {result_file}。只写这个文件。"""
-    cmd = [CODEX_BIN, "exec", "--ephemeral", "--skip-git-repo-check",
-           "--sandbox", "workspace-write", "-C", str(PROJECT_ROOT), prompt]
-    subprocess.run(cmd, capture_output=True, text=True, timeout=600, cwd=str(PROJECT_ROOT))
-    if result_file.exists():
-        return json.loads(result_file.read_text(encoding="utf-8"))
-    raise RuntimeError("智能体未产出周报摘要")
+【输出】直接输出合法 JSON {{"weekly_summary": "..."}}（不要写文件，不要 markdown 标记）。"""
+    return llm_client.chat_json(prompt, tier="fast", temperature=0.5)
 
 
 def _store_weekly(briefing):

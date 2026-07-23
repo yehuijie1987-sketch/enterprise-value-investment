@@ -17,6 +17,7 @@ from pathlib import Path
 
 from database.db import get_conn
 from services.orchestrator import CODEX_BIN, PROJECT_ROOT, RESULTS_DIR
+from services import llm_client
 
 SPEAKER_ORDER = ["industry", "financial", "valuation", "risk"]
 DEBATE_ORDER = ["risk", "industry", "financial", "valuation"]
@@ -117,55 +118,29 @@ def _format_history(meeting_id):
 
 # ── 智能体发言 ────────────────────────────────────
 def _agent_speak(meeting_id, role, instruction):
+    """智能体发言：直连 LLM API（快，秒级）。"""
     meeting = get_meeting_meta(meeting_id)
     ticker, topic = meeting["ticker"], meeting["topic"]
     ctx = _gather_company_context(ticker)
     history = _format_history(meeting_id)
     role_name = SPEAKER_NAMES[role]
-    skill = SPEAKER_SKILLS[role]
-    seq = _next_seq(meeting_id)
-    result_file = RESULTS_DIR / f"meeting_{meeting_id}_{role}_{seq}.json"
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-
-    prompt = f"""你是投资小组的【{role_name}】，正在开投资决策会议。请基于下面已提供的数据直接发言。
+    prompt = f"""你是投资小组的【{role_name}】，正在开投资决策会议。
 
 【你的视角】{_ROLE_FOCUS[role]}
 【议题】{topic}（公司：{ticker}）
-【公司数据（已备好，无需再查）】
+【公司数据（已备好）】
 {ctx}
 
 【会议记录】
 {history}
 
-【轮到你】{instruction}
-
-【硬性要求】
-- 不要联网搜索、不要调用任何工具查数据、不要写报告——数据已提供，直接基于它发言
-- 观点鲜明、有数据支撑；不同意前面观点就直接反驳
-- 发言 150 字内
-- 唯一动作：用文件写入工具把 {{"speech": "你的发言"}} 写成合法 JSON 到 {result_file}，然后结束。不要做其他任何事。"""
-
-    cmd = [CODEX_BIN, "exec", "--ephemeral", "--skip-git-repo-check",
-           "--sandbox", "workspace-write", "-C", str(PROJECT_ROOT), "-"]
+【轮到你发言】{instruction}
+要求：观点鲜明、有数据支撑；不同意前面观点就直接、具体地反驳。发言 150 字内。直接输出发言内容，不要任何前缀或标题。"""
     try:
-        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=600, cwd=str(PROJECT_ROOT))
-        if proc.returncode != 0:
-            err = (proc.stderr or proc.stdout or "")[-300:]
-            _add_message(meeting_id, role, f"（发言失败 exit={proc.returncode}：{err[:150]}）")
-            return None
-    except subprocess.TimeoutExpired:
-        _add_message(meeting_id, role, "（发言超时 600s）")
-        return None
+        speech = llm_client.chat(prompt, tier="fast", temperature=0.7, max_tokens=600)
     except Exception as e:
-        _add_message(meeting_id, role, f"（发言异常 {type(e).__name__}：{str(e)[:120]}）")
-        return None
-
-    speech = "（智能体未产出发言）"
-    if result_file.exists():
-        try:
-            speech = json.loads(result_file.read_text(encoding="utf-8"))["speech"]
-        except Exception as e:
-            speech = f"（发言解析失败：{str(e)[:60]}）"
+        speech = f"（发言失败：{str(e)[:80]}）"
+    speech = speech.strip()
     _add_message(meeting_id, role, speech)
     return speech
 
@@ -270,7 +245,7 @@ def close_meeting(meeting_id):
 
 【任务】归纳各方观点与分歧、风控的关键警告，给出明确决议。
 
-【输出】用文件工具把以下结构的合法 JSON 写到 {result_file}（只写这个文件）：
+【输出】直接输出以下结构的合法 JSON（不要写文件，不要 markdown 标记）：
 {{
   "summary": "会议总结（200字内：各方观点、分歧、风控警告、最终结论）",
   "decision": {{
@@ -283,16 +258,12 @@ def close_meeting(meeting_id):
     ]
   }}
 }}"""
-    cmd = [CODEX_BIN, "exec", "--ephemeral", "--skip-git-repo-check",
-           "--sandbox", "workspace-write", "-C", str(PROJECT_ROOT), "-"]
     summary = "（总结生成失败）"
     decision = None
     try:
-        subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=600, cwd=str(PROJECT_ROOT))
-        if result_file.exists():
-            data = json.loads(result_file.read_text(encoding="utf-8"))
-            summary = data.get("summary", summary)
-            decision = data.get("decision")
+        data = llm_client.chat_json(prompt, tier="strong", temperature=0.3)
+        summary = data.get("summary", summary)
+        decision = data.get("decision")
     except Exception as e:
         summary = f"（总结失败：{str(e)[:60]}）"
 
