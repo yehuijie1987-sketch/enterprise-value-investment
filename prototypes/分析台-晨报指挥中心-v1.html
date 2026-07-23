@@ -394,6 +394,10 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 .chat-controls button{flex:1;border:1px solid var(--line-strong);background:none;color:var(--dim);border-radius:8px;padding:9px;font-size:12px;cursor:pointer;transition:all .2s}
 .chat-controls button:hover{color:var(--gold);border-color:var(--gold)}
 .chat-controls button:disabled{opacity:.4;cursor:not-allowed}
+.decision-card{margin:16px;padding:16px 18px;border-radius:12px;background:linear-gradient(135deg,rgba(212,168,83,.1),rgba(212,168,83,.03));border:1px solid rgba(212,168,83,.4);animation:rise .4s cubic-bezier(.22,1,.36,1)}
+.dec-hd{font-size:12px;font-weight:700;color:var(--gold);margin-bottom:10px;letter-spacing:.05em}
+.dec-action{font-size:18px;font-weight:700;font-family:var(--mono)}
+.dec-rationale{font-size:12.5px;color:var(--text);margin-top:8px;line-height:1.7}
 .jobs-widget{position:fixed;bottom:20px;right:20px;width:312px;background:var(--panel-solid);border:1px solid var(--line-strong);border-radius:13px;box-shadow:0 14px 44px rgba(0,0,0,.55);z-index:150;overflow:hidden;animation:rise .3s cubic-bezier(.22,1,.36,1)}
 .jobs-hd{padding:11px 15px;font-size:12px;font-weight:700;letter-spacing:.05em;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
 .jobs-hd .cnt{font-family:var(--mono);font-size:10px;color:var(--gold);font-weight:600}
@@ -1563,18 +1567,34 @@ async function startMeeting(){
 
 function renderMeeting(d){
   const box=document.getElementById('chatMessages');
-  box.innerHTML=(d.messages||[]).map(m=>{
+  let html=(d.messages||[]).map(m=>{
     const st=ROLE_STYLE[m.speaker_role]||ROLE_STYLE.moderator;
     return '<div class="chat-msg '+m.speaker_role+'" style="--mc:'+st.color+';--mbg:'+st.bg+'">'+
       '<div class="chat-av" style="--mbg:'+st.bg+'">'+st.icon+'</div>'+
       '<div class="chat-body"><div class="chat-name">'+m.speaker_name+'</div>'+
       '<div class="chat-text">'+m.content+'</div></div></div>';
   }).join('');
+  // 会议结束后展示决议卡片（决策回灌的可视化）
+  let dec=null;
+  if(d.decision){ try{ dec=typeof d.decision==='string'?JSON.parse(d.decision):d.decision; }catch(e){} }
+  if(d.status==='done' && dec){
+    const actColor={'建仓':'var(--down)','加仓':'var(--down)','持有':'var(--dim)','减仓':'var(--risk)','清仓':'var(--up)','观望':'var(--dim)'}[dec.action]||'var(--dim)';
+    let condHtml=(dec.new_conditions||[]).map(c=>'<div style="font-size:11px;color:var(--dim);margin-top:4px">· '+c.condition+'（'+(c.indicator||'')+' '+(c.threshold||'')+'）</div>').join('');
+    html+='<div class="decision-card">'+
+      '<div class="dec-hd">📋 会议决议 · 已回灌系统</div>'+
+      '<div class="dec-action" style="color:'+actColor+'">'+(dec.action||'—')+
+        (dec.position_pct!=null?' · 建议仓位 '+dec.position_pct+'%':'')+
+        (dec.stop_loss!=null?' · 止损 '+dec.stop_loss:'')+'</div>'+
+      (dec.rationale?'<div class="dec-rationale">'+dec.rationale+'</div>':'')+
+      (condHtml?'<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px"><div style="font-size:10px;color:var(--faint)">新增可证伪条件（已入证伪台账）：</div>'+condHtml+'</div>':'')+
+      '</div>';
+  }
+  box.innerHTML=html;
   box.scrollTop=box.scrollHeight;
   document.getElementById('chatSpeaking').style.display=d.busy?'flex':'none';
   document.getElementById('btnAdvance').disabled=d.busy||d.status==='done';
   document.getElementById('btnClose').disabled=d.busy||d.status==='done';
-  if(d.status==='done') document.getElementById('meetingStatus').textContent='已结束';
+  if(d.status==='done') document.getElementById('meetingStatus').textContent='已结束 · 决议已回灌';
 }
 
 function startMeetingPoll(){

@@ -257,32 +257,88 @@ def ceo_speak(meeting_id, content):
 
 
 def close_meeting(meeting_id):
-    """主持人汇总讨论，生成会议决议。"""
+    """主持人汇总讨论，生成结构化会议决议并回灌数据库。"""
     history = _format_history(meeting_id)
     meeting = get_meeting_meta(meeting_id)
     result_file = RESULTS_DIR / f"meeting_{meeting_id}_summary.json"
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    prompt = f"""你是「企业价值投资分析台」投资会议的主持人。请汇总以下讨论，形成会议决议。
+    prompt = f"""你是投资会议主持人。汇总以下讨论，形成结构化会议决议。
 
 【议题】{meeting['topic']}（{meeting['ticker']}）
 【完整讨论】
 {history}
 
-【任务】写一段会议总结（300字内）：归纳各方核心观点与分歧、风控的关键警告、给出明确的行动建议（建仓/观望/减仓 + 理由 + 建议仓位/止损）。
+【任务】归纳各方观点与分歧、风控的关键警告，给出明确决议。
 
-【输出】用文件工具把 {{"summary": "会议总结"}} 写成合法 JSON 到 {result_file}。只写这个文件。"""
+【输出】用文件工具把以下结构的合法 JSON 写到 {result_file}（只写这个文件）：
+{{
+  "summary": "会议总结（200字内：各方观点、分歧、风控警告、最终结论）",
+  "decision": {{
+    "action": "建仓/加仓/持有/减仓/清仓/观望 之一",
+    "position_pct": 建议仓位百分比数字（如 3，不确定填 null）,
+    "stop_loss": 止损价数字（无则 null）,
+    "rationale": "决策理由（一句话）",
+    "new_conditions": [
+      {{"condition": "新的可证伪条件", "indicator": "监控指标", "threshold": "触发阈值", "check_frequency": "季度/月度/事件"}}
+    ]
+  }}
+}}"""
     cmd = [CODEX_BIN, "exec", "--ephemeral", "--skip-git-repo-check",
            "--sandbox", "workspace-write", "-C", str(PROJECT_ROOT), "-"]
     summary = "（总结生成失败）"
+    decision = None
     try:
         subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=600, cwd=str(PROJECT_ROOT))
         if result_file.exists():
-            summary = json.loads(result_file.read_text(encoding="utf-8"))["summary"]
+            data = json.loads(result_file.read_text(encoding="utf-8"))
+            summary = data.get("summary", summary)
+            decision = data.get("decision")
     except Exception as e:
         summary = f"（总结失败：{str(e)[:60]}）"
+
     _add_message(meeting_id, "moderator", f"【会议决议】{summary}")
+    # 回灌决策到数据库
+    _apply_decision(meeting_id, meeting["ticker"], decision, summary)
+    return get_messages(meeting_id)[-1]
+
+
+# 决策动作 → 公司跟踪状态映射
+_ACTION_TO_LEVEL = {
+    "建仓": ("holding", 1), "加仓": ("holding", 1), "持有": ("holding", 1),
+    "减仓": ("reducing", 1), "清仓": ("exited", 0), "观望": ("watch", 0),
+}
+
+
+def _apply_decision(meeting_id, ticker, decision, summary):
+    """把会议决议回灌数据库：公司状态 + 证伪条件 + 决议存档。"""
     conn = get_conn()
-    conn.execute("UPDATE meetings SET phase='done', status='done', summary=? WHERE id=?", (summary, meeting_id))
+    co = conn.execute("SELECT id FROM companies WHERE ticker=?", (ticker,)).fetchone()
+    # 决议存档到 meetings
+    conn.execute("UPDATE meetings SET phase='done', status='done', summary=?, decision=? WHERE id=?",
+                 (summary, json.dumps(decision, ensure_ascii=False) if decision else None, meeting_id))
+    if not co or not decision:
+        conn.commit(); conn.close()
+        return
+    cid = co["id"]
+    action = (decision.get("action") or "").strip()
+    # 更新公司跟踪状态
+    if action in _ACTION_TO_LEVEL:
+        level, is_hold = _ACTION_TO_LEVEL[action]
+        conn.execute("UPDATE companies SET tracking_level=?, is_holding=? WHERE id=?", (level, is_hold, cid))
+    # 更新建议仓位与论点摘要
+    pos = decision.get("position_pct")
+    if pos is not None:
+        conn.execute("UPDATE companies SET position_pct=? WHERE id=?", (pos, cid))
+    rationale = decision.get("rationale")
+    if rationale:
+        conn.execute("UPDATE companies SET thesis_summary=? WHERE id=?", (f"[会议决议·{action}] {rationale}", cid))
+    # 新的可证伪条件入 theses 表
+    for nc in (decision.get("new_conditions") or []):
+        if isinstance(nc, dict) and nc.get("condition"):
+            conn.execute("""INSERT INTO theses
+                (company_id,thesis_type,condition,indicator,threshold,check_frequency,status,source_job)
+                VALUES (?,?,?,?,?,?,?,?)""",
+                (cid, "falsifiable", nc.get("condition"), nc.get("indicator"),
+                 nc.get("threshold"), nc.get("check_frequency"), "valid", f"meeting:{meeting_id}"))
     conn.commit()
     conn.close()
-    return get_messages(meeting_id)[-1]
