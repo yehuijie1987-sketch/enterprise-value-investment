@@ -57,6 +57,60 @@ def _gather_company_context_full(ticker):
     return "\n".join(lines), co['name']
 
 
+# 产业→公司交接结构化契约
+HANDOFF_SCHEMA = {
+    "ticker": "公司代码", "industry": "所属产业",
+    "sentiment": "景气状态：扩张/复苏/筑底/收缩", "sentiment_detail": "景气说明",
+    "chain_position": "公司在产业链中的位置",
+    "transmission_direction": "传导方向：正面/负面/中性",
+    "transmission_strength": "传导强度：强/中/弱", "transmission_lag": "传导时滞",
+    "transmission_path": "传导路径", "bottleneck": "当前瓶颈",
+    "key_indicators": [{"name": "指标名", "current": "当前值", "signal": "领先/同步/滞后"}],
+    "industry_thesis": "产业级核心判断", "industry_risks": ["产业风险1", "产业风险2"],
+    "analyzed_at": "YYYY-MM-DD",
+}
+
+
+def risk_analyze_direct(ticker):
+    """直连 API 风险评估：压力测试 + 魔鬼代言人 + 可证伪条件。"""
+    ctx, name = _gather_company_context_full(ticker)
+    schema_json = json.dumps(RESULT_SCHEMA, ensure_ascii=False, indent=1)
+    prompt = f"""你是投资小组的【风控专员】，是团队的反对派。对 {name}（{ticker}）做风险评估。
+
+【公司数据】
+{ctx}
+
+【任务】
+1. 压力测试：温和回调/中度危机/重度危机三情景，估算各情景下行空间。
+2. 魔鬼代言人：5 条尖锐反方论证 + 事前验尸（假设一年后亏损40%，最可能原因）。
+3. 可证伪条件：列出需监控的指标 + 触发阈值。
+4. 风控结论：风险等级 + 仓位约束建议。
+
+请联网查询最新数据。【输出】只输出结构化 JSON（字段如下，重点填 rating/main_risks/falsifiable_conditions/key_conclusion）：
+{schema_json}
+只输出合法 JSON，不要额外文字。"""
+    return llm_client.chat_json(prompt, tier="strong", web_search=True, temperature=0.4, max_tokens=6000)
+
+
+def industry_handoff_direct(ticker):
+    """直连 API 产业→公司交接：产业景气 + 产业链定位 + 传导。"""
+    ctx, name = _gather_company_context_full(ticker)
+    schema_json = json.dumps(HANDOFF_SCHEMA, ensure_ascii=False, indent=1)
+    prompt = f"""你是投资小组的【行业研究员】。对 {name}（{ticker}）所属产业做结构化交接分析。
+
+【公司数据】
+{ctx}
+
+【任务】分析该公司所属产业：产业景气状态、公司在产业链中的位置、产业需求如何传导到该公司（方向/强度/时滞/路径）、当前瓶颈、关键产业指标、产业级核心判断与风险。
+
+请联网查询最新产业数据。【输出】只输出结构化 JSON（字段如下）：
+{schema_json}
+只输出合法 JSON，不要额外文字。"""
+    result = llm_client.chat_json(prompt, tier="strong", web_search=True, temperature=0.4, max_tokens=4000)
+    result["ticker"] = ticker
+    return result
+
+
 def deep_analyze_direct(ticker, task_type):
     """直连 API 深度分析：加载框架 + 联网搜索 + 结构化输出（生产可用，不依赖 codex）。"""
     framework = _load_framework(task_type)
@@ -270,21 +324,16 @@ def _run_job(ctx):
     result_path = RESULTS_DIR / f"{job_id}.json"
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     try:
+        # 全部任务类型走直连 API（彻底告别 codex exec）
         if ctx["task_type"] in ("value_investment", "financial_trend"):
-            # 直连 API 深度分析（联网搜索 + 框架 + 结构化输出）
             result = deep_analyze_direct(ctx["ticker"], ctx["task_type"])
-            result_path.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+        elif ctx["task_type"] == "risk":
+            result = risk_analyze_direct(ctx["ticker"])
+        elif ctx["task_type"] == "industry_handoff":
+            result = industry_handoff_direct(ctx["ticker"])
         else:
-            # risk / industry_handoff 暂用 codex exec（待切直连）
-            prompt = build_prompt(ctx["ticker"], ctx["name"], ctx["market"],
-                                  ctx["report_ccy"], ctx["currency"], ctx["task_type"], job_id)
-            cmd = [CODEX_BIN, "exec", "--ephemeral", "--skip-git-repo-check",
-                   "--sandbox", "workspace-write", "-C", str(PROJECT_ROOT), "-"]
-            proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
-                                  timeout=2400, cwd=str(PROJECT_ROOT))
-            if not result_path.exists():
-                raise RuntimeError(f"智能体未产出结果文件。codex 退出码 {proc.returncode}。stderr: {(proc.stderr or '')[-300:]}")
-            result = json.loads(result_path.read_text(encoding="utf-8"))
+            result = deep_analyze_direct(ctx["ticker"], ctx["task_type"])
+        result_path.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
         _ingest(conn, ctx, result, str(result_path))
         conn.execute("UPDATE analysis_jobs SET status='done', result_path=?, report_path=?, finished_at=? WHERE id=?",
                      (str(result_path), result.get("report_path"), _now(), job_id))
