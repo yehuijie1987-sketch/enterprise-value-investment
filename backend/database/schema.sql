@@ -209,3 +209,24 @@ CREATE TABLE IF NOT EXISTS industry_context (
     source_job             TEXT,
     updated_at             TEXT DEFAULT (datetime('now','localtime'))
 );
+
+-- ── 智能体群聊会议 ──────────────────────────────
+CREATE TABLE IF NOT EXISTS meetings (
+    id         TEXT PRIMARY KEY,
+    topic      TEXT,
+    ticker     TEXT,
+    phase      TEXT DEFAULT 'round1',   -- round1/debate/closing/done
+    status     TEXT DEFAULT 'active',   -- active/done
+    summary    TEXT,
+    decision   TEXT,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS meeting_messages (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    meeting_id   TEXT REFERENCES meetings(id) ON DELETE CASCADE,
+    seq          INTEGER,
+    speaker_role TEXT,      -- moderator/industry/financial/valuation/risk/ceo
+    speaker_name TEXT,
+    content      TEXT,
+    created_at   TEXT DEFAULT (datetime('now','localtime'))
+);
