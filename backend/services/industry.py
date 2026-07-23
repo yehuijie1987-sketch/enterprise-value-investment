@@ -64,8 +64,26 @@ def industry_analyze(industry):
 - 最终的 JSON 直接作为最后回复输出，不要 markdown 代码块标记。"""
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     text = llm_client.chat_with_tools(messages, ANALYSIS_TOOLS, _execute_tool,
-                                      tier="strong", temperature=0.4, max_tokens=9000, max_iterations=8)
-    return _extract_json(text)
+                                      tier="strong", temperature=0.4, max_tokens=6000, max_iterations=5)
+    try:
+        return _extract_json(text)
+    except ValueError:
+        # 模型返回了文字分析而非 JSON：回退一次，让它整理成 JSON
+        return _convert_to_json(text, industry)
+
+
+def _convert_to_json(text, industry):
+    """回退：把模型的文字分析整理成结构化 JSON。"""
+    schema_json = json.dumps(INDUSTRY_SCHEMA, ensure_ascii=False, indent=1)
+    prompt = f"""把以下关于「{industry}」产业的分析内容，整理成结构化 JSON。
+字段结构如下（report_markdown 放完整的产业报告正文）：
+{schema_json}
+
+【分析内容】
+{text[:7000]}
+
+只输出合法 JSON，不要任何额外文字或 markdown 代码块标记。"""
+    return llm_client.chat_json(prompt, tier="strong", temperature=0.2, max_tokens=8000)
 
 
 def _extract_json(text):
