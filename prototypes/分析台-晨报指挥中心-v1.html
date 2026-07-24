@@ -535,6 +535,13 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 .tx-toolbar{display:flex;align-items:center;gap:14px;margin-bottom:14px;flex-wrap:wrap}
 .tx-analyze-btn{flex-shrink:0;background:linear-gradient(135deg,var(--industry),#1f7a6d);color:#04211c;border:1px solid var(--industry);border-radius:9px;padding:9px 16px;font-size:12px;font-weight:700;cursor:pointer;letter-spacing:.02em;transition:all .2s;white-space:nowrap}
 .tx-analyze-btn:hover{filter:brightness(1.12);transform:translateY(-1px)}
+.tx-analyze-form{flex-basis:100%;display:flex;gap:8px;align-items:center;margin-top:10px;background:var(--bg2);border:1px solid var(--line-strong);border-radius:10px;padding:8px 10px}
+.tx-analyze-form input{flex:1;min-width:180px;background:var(--panel);border:1px solid var(--line-strong);border-radius:7px;padding:8px 11px;color:var(--text);font-size:12.5px;outline:none}
+.tx-analyze-form input:focus{border-color:var(--industry)}
+.tx-form-ok{background:linear-gradient(135deg,var(--industry),#1f7a6d);color:#04211c;border:none;border-radius:7px;padding:8px 15px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.tx-form-ok:hover{filter:brightness(1.12)}
+.tx-form-cancel{background:transparent;color:var(--dim);border:1px solid var(--line-strong);border-radius:7px;padding:8px 12px;font-size:12px;cursor:pointer;white-space:nowrap}
+.tx-form-cancel:hover{color:var(--text);border-color:var(--dim)}
 .tx-meta{display:flex;flex-wrap:wrap;gap:7px;margin-top:2px}
 .tx-badge{font-size:10px;font-family:var(--mono);font-weight:700;padding:3px 10px;border-radius:11px;border:1px solid var(--line-strong);color:var(--dim)}
 @media(max-width:960px){.transmit-grid{grid-template-columns:1fr}}
@@ -823,7 +830,12 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 <section class="transmit" id="transmitView">
   <div class="tx-toolbar">
     <div class="chips" id="txChips" style="flex:1;margin-bottom:0"></div>
-    <button class="tx-analyze-btn" onclick="analyzeIndustry()">◭ 发起产业分析</button>
+    <button class="tx-analyze-btn" onclick="toggleAnalyzeForm()">◭ 发起产业分析</button>
+    <div class="tx-analyze-form" id="txAnalyzeForm" style="display:none">
+      <input id="txAnalyzeInput" placeholder="行业名，如：半导体 / AI算力 / 新能源车 / 创新药" onkeydown="if(event.key==='Enter')submitAnalyze()">
+      <button class="tx-form-ok" onclick="submitAnalyze()">开始分析</button>
+      <button class="tx-form-cancel" onclick="toggleAnalyzeForm(false)">取消</button>
+    </div>
   </div>
   <div class="transmit-grid">
     <div class="panel" style="padding:20px 22px">
@@ -1378,9 +1390,16 @@ async function initTransmit(){
   if(TX_DATA.length && (!curTx || !TX_DATA.find(d=>d.ticker===curTx))) curTx=TX_DATA[0].ticker;
   renderTxChips(); renderChain(); renderTxInsights();
 }
-async function analyzeIndustry(){
-  const name=prompt('输入要深度分析的行业名（如：半导体、AI算力、新能源车、创新药）：','半导体');
-  if(!name||!name.trim()) return;
+function toggleAnalyzeForm(show){
+  const f=document.getElementById('txAnalyzeForm');
+  const willShow = show!==undefined ? show : (f.style.display==='none');
+  f.style.display = willShow ? 'flex' : 'none';
+  if(willShow){ const inp=document.getElementById('txAnalyzeInput'); if(!inp.value) inp.value='半导体'; setTimeout(()=>{inp.focus();inp.select();},50); }
+}
+async function submitAnalyze(){
+  const name=document.getElementById('txAnalyzeInput').value;
+  if(!name||!name.trim()){ showToast('⚠️ 请输入行业名'); return; }
+  toggleAnalyzeForm(false);
   showToast('⏳ 正在启动「'+name.trim()+'」产业深度分析（行业研究员 · 约 5-10 分钟）…');
   try{
     const data=await (await fetch('/api/industry/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({industry:name.trim()})})).json();
