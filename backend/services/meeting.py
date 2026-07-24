@@ -54,6 +54,16 @@ def get_messages(meeting_id):
     return rows
 
 
+def list_meetings(limit=30):
+    """历史会议列表（最新在前），含决议字段。"""
+    conn = get_conn()
+    rows = [dict(r) for r in conn.execute(
+        "SELECT id,topic,ticker,phase,status,summary,decision,created_at "
+        "FROM meetings ORDER BY created_at DESC LIMIT ?", (limit,))]
+    conn.close()
+    return rows
+
+
 def _next_seq(meeting_id):
     conn = get_conn()
     r = conn.execute("SELECT MAX(seq) m FROM meeting_messages WHERE meeting_id=?", (meeting_id,)).fetchone()

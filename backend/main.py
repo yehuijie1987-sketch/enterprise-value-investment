@@ -381,6 +381,12 @@ def meeting_start(req: MeetingStartReq):
     return {"meeting_id": mid}
 
 
+@app.get("/api/meetings")
+def meetings_list():
+    """历史会议列表（最新在前，含决议）。"""
+    return meeting.list_meetings()
+
+
 @app.get("/api/meeting/{mid}")
 def meeting_get(mid: str):
     meta = meeting.get_meeting_meta(mid)
