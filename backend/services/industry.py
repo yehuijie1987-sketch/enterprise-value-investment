@@ -12,7 +12,8 @@ from database.db import get_conn
 from services import llm_client
 from services.orchestrator import ANALYSIS_TOOLS, _execute_tool
 
-# industry-analyst skill 框架路径
+# 产业分析框架：优先仓库内置（可移植），兜底 ~/.codex/skills（本机开发）
+_REPO_INDUSTRY_FRAMEWORK = Path(__file__).resolve().parent.parent / "frameworks" / "industry_V1.0.md"
 INDUSTRY_FRAMEWORK_PATH = Path.home() / ".codex/skills/industry-analyst/references/产业追踪分析框架_V1.0_完整版.md"
 
 # 产业分析结构化输出契约
@@ -34,11 +35,12 @@ INDUSTRY_SCHEMA = {
 
 
 def _load_industry_framework():
-    try:
-        if INDUSTRY_FRAMEWORK_PATH.exists():
-            return INDUSTRY_FRAMEWORK_PATH.read_text(encoding="utf-8")
-    except Exception:
-        pass
+    for path in (_REPO_INDUSTRY_FRAMEWORK, INDUSTRY_FRAMEWORK_PATH):
+        try:
+            if path.exists():
+                return path.read_text(encoding="utf-8")
+        except Exception:
+            continue
     return ""
 
 
