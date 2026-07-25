@@ -446,6 +446,46 @@ def report_approve(report_id: int):
     except Exception as e:
         raise HTTPException(400, str(e))
 
+# ── 报告导入 ──
+@app.post("/api/reports/import")
+async def import_report(
+    file: "UploadFile",
+    ticker: str = "",
+    report_type: str = "value_investment",
+    title: str = "",
+):
+    """导入外部报告文件（DOCX/PDF/MD）到报告中心，状态为待审阅。"""
+    import shutil as _sh
+    if not ticker:
+        raise HTTPException(400, "请指定公司代码 ticker")
+    conn = get_conn()
+    try:
+        co = conn.execute("SELECT id, name FROM companies WHERE ticker=?", (ticker,)).fetchone()
+        if not co:
+            raise HTTPException(404, f"{ticker} 不在跟踪列表中，请先添加")
+        cid = co["id"]
+        # 保存文件
+        ext = Path(file.filename).suffix or ".docx"
+        safe_name = f"{ticker}_{report_type}_{__import__('datetime').date.today()}{ext}"
+        dest = PROJECT_ROOT / "reports" / safe_name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with open(dest, "wb") as f:
+            content = await file.read()
+            f.write(content)
+        rel_path = f"reports/{safe_name}"
+        # 写入 reports 表
+        report_title = title or f"{co['name']}_{report_type}_{__import__('datetime').date.today()}"
+        conn.execute("""INSERT INTO reports
+            (company_id, report_type, title, file_path, review_status, created_at)
+            VALUES (?,?,?,?,?,datetime('now','localtime'))""",
+            (cid, report_type, report_title, rel_path, "pending"))
+        conn.commit()
+        rid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+        return {"status": "ok", "id": rid, "title": report_title, "file_path": rel_path}
+    finally:
+        conn.close()
+
+
 @app.post("/api/reports/{report_id}/discard")
 def report_discard(report_id: int):
     """丢弃报告（不回灌）。"""

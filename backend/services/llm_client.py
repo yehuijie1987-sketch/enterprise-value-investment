@@ -72,20 +72,29 @@ def get_client():
     return _client
 
 
-def chat(prompt, tier="fast", system=None, temperature=0.7, max_tokens=2000, web_search=False):
+def chat(prompt, tier="fast", system=None, temperature=0.7, max_tokens=2000, web_search=False, timeout=300):
     """直连 LLM 对话。tier: 'strong'(深度) / 'fast'(高频合成)。
-    web_search=True 时启用阿里云百炼联网搜索（深度分析查财报/新闻用）。返回文本。"""
+    web_search=True 时启用阿里云百炼联网搜索（深度分析查财报/新闻用）。
+    timeout: 单次请求超时（秒），默认 5 分钟。超时或连接失败自动重试 1 次。"""
     client = get_client()
     messages = []
     if system:
         messages.append({"role": "system", "content": system})
     messages.append({"role": "user", "content": prompt})
     kwargs = dict(model=MODELS[tier], messages=messages,
-                  temperature=temperature, max_tokens=max_tokens)
+                  temperature=temperature, max_tokens=max_tokens, timeout=timeout)
     if web_search:
         kwargs["extra_body"] = {"enable_search": True}   # 阿里云百炼联网搜索
-    resp = client.chat.completions.create(**kwargs)
-    return resp.choices[0].message.content
+    for attempt in range(2):
+        try:
+            resp = client.chat.completions.create(**kwargs)
+            return resp.choices[0].message.content
+        except Exception as e:
+            if attempt == 0 and ("timeout" in str(e).lower() or "connection" in str(e).lower()):
+                print(f"[LLM] 第1次失败（{str(e)[:60]}），3秒后重试…")
+                import time; time.sleep(3)
+                continue
+            raise
 
 
 def chat_json(prompt, tier="fast", system=None, temperature=0.3, web_search=False, max_tokens=4000):
@@ -103,16 +112,16 @@ def chat_json(prompt, tier="fast", system=None, temperature=0.3, web_search=Fals
 
 
 def chat_with_tools(messages, tools, tool_executor, tier="strong", temperature=0.3,
-                    max_tokens=8000, max_iterations=12):
+                    max_tokens=8000, max_iterations=12, timeout=180):
     """带工具调用的 agent 循环。
     tool_executor(name, args_dict) -> str 执行工具返回结果文本。
-    返回最终的文本回复。"""
+    timeout: 每轮 LLM 调用超时（秒）。返回最终的文本回复。"""
     client = get_client()
     msgs = list(messages)
     for _ in range(max_iterations):
         resp = client.chat.completions.create(
             model=MODELS[tier], messages=msgs, tools=tools,
-            temperature=temperature, max_tokens=max_tokens)
+            temperature=temperature, max_tokens=max_tokens, timeout=timeout)
         msg = resp.choices[0].message
         if not msg.tool_calls:
             return msg.content or ""

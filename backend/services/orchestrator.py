@@ -221,7 +221,9 @@ def deep_analyze_with_tools(ticker, task_type):
     task_desc = TASK_CONFIG[task_type]["desc"]
     system = f"""{framework}
 
-你是资深价值投资分析师。请充分使用工具（web_search 查最新数据、get_company_financials 查财务、get_industry_context 查产业背景）做深入研究，多轮求证，不要凭空臆断。"""
+你是资深价值投资分析师。请充分使用工具（web_search 查最新数据、get_company_financials 查财务、get_industry_context 查产业背景）做深入研究，多轮求证，不要凭空臆断。
+
+【关键纪律】你的最终回复必须包含完整的报告正文（Markdown 格式，严格遵循上述框架的每一个章节，逐章展开充分论述），然后在最末尾用 ```json 代码块输出结构化结论。绝对不要跳过报告正文只输出 JSON。报告正文至少包含：执行结论、口径校准、八季趋势仪表盘、业务归因、利润质量、现金流与 FCF、ROIC、估值（DCF+相对+反向DCF+三情景）、风险与证伪信号。"""
     user = f"""【分析任务】{task_desc}
 【目标公司】{name}（{ticker}）
 【当前日期】{_today()}
@@ -237,7 +239,7 @@ def deep_analyze_with_tools(ticker, task_type):
 务必：先完整报告正文，再以 ```json 结论代码块收尾。"""
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     text = llm_client.chat_with_tools(messages, ANALYSIS_TOOLS, _execute_tool,
-                                      tier="strong", temperature=0.3, max_tokens=10000, max_iterations=12)
+                                      tier="strong", temperature=0.3, max_tokens=16000, max_iterations=12)
     return _extract_report_and_json(text)
 
 
@@ -255,6 +257,85 @@ def _parse_json_loose(s):
             except Exception:
                 return None
     return None
+
+
+def deep_analyze_chunked(ticker, task_type):
+    """分段生成深度报告：把 V3.1 框架拆成多段，逐段调用 LLM，最后拼接。
+    解决阿里云百炼 API 生成长文本时挂死的问题。"""
+    framework = _load_framework(task_type)
+    ctx, name = _gather_company_context_full(ticker)
+    schema_json = json.dumps(RESULT_SCHEMA, ensure_ascii=False, indent=1)
+    task_desc = TASK_CONFIG[task_type]["desc"]
+
+    # 报告分段定义（每段 ~1500 token，10-20 秒可完成）
+    SECTIONS = [
+        ("一、执行结论", "用 200 字给出核心判断：评级、安全边际、关键逻辑、主要风险。开门见山。"),
+        ("二、口径校准与八季趋势仪表盘", "校准报告口径（币种/财年/GAAP vs non-GAAP），然后列出近 8 季（或可得季度）的营收、毛利率、营业利润率、净利率趋势表格，分析趋势方向和拐点。"),
+        ("三、业务归因（六桶分析）", "按业务板块拆解收入来源和增长驱动，识别哪些桶在加速/减速，结构迁移方向。"),
+        ("四、利润质量与现金流", "分析毛利率/营业利润率变动原因、一次性损益、经营现金流转化率、FCF、Owner Earnings 估算。区分报告事实与分析推断。"),
+        ("五、ROIC 与资本回报", "计算 ROIC，与 WACC 比较判断是否创造价值；分析增量 ROIC 趋势；EPV 与重置成本检验。"),
+        ("六、估值（DCF + 相对 + 反向 DCF + 三情景）", "DCF 估值（明确假设）、相对估值（PE/PB/EV 对比历史和同业）、反向 DCF（市场隐含预期）、三情景概率加权。给出内在价值区间和安全边际。"),
+        ("七、风险、证伪信号与催化剂", "列出主要风险（3-5 条）、可证伪条件（含监控指标和阈值）、近期催化剂事件。"),
+    ]
+
+    common_ctx = f"""【目标公司】{name}（{ticker}）
+【当前日期】{_today()}
+【分析框架摘要】{task_desc}
+【公司数据】
+{ctx}"""
+
+    report_parts = []
+    print(f"[分段分析] {ticker} 开始，共 {len(SECTIONS)+1} 段")
+
+    for i, (title, instruction) in enumerate(SECTIONS):
+        prompt = f"""你是资深价值投资分析师，正在撰写 {name}（{ticker}）的财报趋势深度解读报告。
+
+{common_ctx}
+
+【当前任务】撰写报告的「{title}」章节。
+【要求】{instruction}
+【纪律】严格区分报告事实、管理层口径、分析推断、模型假设。数据基于上述公司数据，不要虚构。
+【格式】Markdown，以"## {title}"开头，直接写内容，300-600 字。"""
+
+        try:
+            section_text = llm_client.chat(prompt, tier="strong", temperature=0.3, max_tokens=1500, timeout=60)
+            report_parts.append(section_text.strip())
+            print(f"  ✓ 第{i+1}段完成: {title} ({len(section_text)}字)")
+        except Exception as e:
+            report_parts.append(f"## {title}\n\n（生成失败：{str(e)[:60]}）")
+            print(f"  ✗ 第{i+1}段失败: {title} - {str(e)[:40]}")
+
+    # 最后一段：结构化结论 JSON
+    full_report_so_far = "\n\n".join(report_parts)
+    json_prompt = f"""你是资深价值投资分析师。基于以下已完成的分析报告，输出结构化结论 JSON。
+
+{common_ctx}
+
+【报告摘要】
+{full_report_so_far[:3000]}
+
+【任务】输出回灌用的结构化结论，用 ```json 代码块包裹，字段如下：
+{schema_json}
+
+只输出 JSON 代码块，不要其他文字。"""
+
+    try:
+        json_text = llm_client.chat(json_prompt, tier="fast", temperature=0.2, max_tokens=2000, timeout=60)
+        print(f"  ✓ 结构化结论完成")
+    except Exception as e:
+        json_text = "```json\n{}\n```"
+        print(f"  ✗ 结构化结论失败: {str(e)[:40]}")
+
+    # 拼接完整回复（报告 + JSON），复用 _extract_report_and_json 解析
+    full_text = full_report_so_far + "\n\n" + json_text
+    result = _extract_report_and_json(full_text)
+    if not result.get("ticker"):
+        result["ticker"] = ticker
+    if not result.get("company_name"):
+        result["company_name"] = name
+    if not result.get("task_type"):
+        result["task_type"] = task_type
+    return result
 
 
 def _extract_report_and_json(text):
@@ -364,7 +445,7 @@ def deep_analyze_direct(ticker, task_type):
 {schema_json}
 
 务必：先完整报告正文，再以 ```json 结论代码块收尾。"""
-    text = llm_client.chat(prompt, tier="strong", web_search=True, temperature=0.3, max_tokens=10000)
+    text = llm_client.chat(prompt, tier="strong", web_search=False, temperature=0.3, max_tokens=12000, timeout=240)
     return _extract_report_and_json(text)
 
 
@@ -747,11 +828,13 @@ def _run_job(ctx):
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     try:
         # 全部任务类型走直连 API（彻底告别 codex exec）
-        if ctx["task_type"] in ("value_investment", "financial_trend"):
+        if ctx["task_type"] == "financial_trend":
+            # 财报趋势分析走分段生成（解决 API 长文本挂死问题）
+            result = deep_analyze_chunked(ctx["ticker"], ctx["task_type"])
+        elif ctx["task_type"] == "value_investment":
             try:
                 result = deep_analyze_with_tools(ctx["ticker"], ctx["task_type"])
             except Exception as te:
-                # tool calling 失败（如 JSON 解析失败），回退到可靠的直连版本
                 print(f"[分析] {ctx['ticker']} tool calling 失败，回退直连：{str(te)[:80]}")
                 result = deep_analyze_direct(ctx["ticker"], ctx["task_type"])
         elif ctx["task_type"] == "risk":

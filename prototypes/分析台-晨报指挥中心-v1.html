@@ -929,7 +929,10 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
       <div class="rc-title">📄 报告中心</div>
       <div class="rc-sub">智能体分析产出先存为「待审阅」报告 —— 你审阅确认后才回灌进看板数据库。点任意报告查看详情，待审阅报告可「确认回灌」或「丢弃」。</div>
     </div>
-    <button class="rc-refresh" onclick="loadReports()">↻ 刷新</button>
+    <div style="display:flex;gap:9px">
+      <button class="rc-refresh" onclick="openImportReport()" style="border-color:rgba(212,168,83,.4);color:var(--gold)">⬆ 导入报告</button>
+      <button class="rc-refresh" onclick="loadReports()">↻ 刷新</button>
+    </div>
   </div>
   <div class="rc-filters" id="rcFilters"></div>
   <div id="rcList" class="rc-list"></div>
@@ -937,6 +940,76 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 <div class="rc-overlay" id="rcOverlay" style="display:none" onclick="if(event.target===this)closeReport()">
   <div class="rc-modal" id="rcModal"></div>
 </div>
+<!-- 导入报告弹窗 -->
+<div id="importReportModal" style="display:none;position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div style="width:420px;max-width:90vw;background:var(--panel-solid);border:1px solid var(--line-strong);border-radius:14px;padding:24px 26px;box-shadow:0 24px 80px rgba(0,0,0,.6)">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+      <div style="font-family:var(--serif);font-weight:700;font-size:15px;color:var(--gold)">导入报告</div>
+      <button onclick="closeImportReport()" style="background:none;border:none;color:var(--faint);font-size:18px;cursor:pointer">✕</button>
+    </div>
+    <form id="importForm" style="display:flex;flex-direction:column;gap:13px">
+      <div>
+        <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:5px">公司代码 *</label>
+        <select id="impTicker" style="width:100%;background:var(--bg2);border:1px solid var(--line-strong);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;font-family:var(--mono);outline:none;cursor:pointer"></select>
+      </div>
+      <div>
+        <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:5px">报告类型</label>
+        <select id="impType" style="width:100%;background:var(--bg2);border:1px solid var(--line-strong);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;outline:none;cursor:pointer">
+          <option value="financial_trend">财报趋势分析 (V3.1)</option>
+          <option value="value_investment">价值投资分析 (V3.0)</option>
+          <option value="risk">风险评估</option>
+          <option value="industry">产业分析</option>
+        </select>
+      </div>
+      <div>
+        <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:5px">报告标题（可选）</label>
+        <input id="impTitle" placeholder="不填则自动生成" style="width:100%;background:var(--bg2);border:1px solid var(--line-strong);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;outline:none">
+      </div>
+      <div>
+        <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:5px">选择文件 *（DOCX / PDF / MD）</label>
+        <input type="file" id="impFile" accept=".docx,.pdf,.md" style="width:100%;font-size:12px;color:var(--dim)">
+      </div>
+      <div id="impMsg" style="font-size:12px;min-height:16px;color:var(--dim)"></div>
+      <button type="button" onclick="submitImportReport()" style="width:100%;background:linear-gradient(135deg,var(--gold),#a67c2e);color:#0a0d12;border:none;border-radius:8px;padding:11px;font-size:13px;font-weight:700;cursor:pointer">导入到报告中心</button>
+    </form>
+  </div>
+</div>
+<script>
+async function openImportReport(){
+  document.getElementById('importReportModal').style.display='flex';
+  const sel=document.getElementById('impTicker');
+  if(sel.options.length===0){
+    await loadCompanies();
+    sel.innerHTML=COMPANIES_LIST.map(c=>'<option value="'+c.ticker+'">'+c.ticker+' · '+c.name+'</option>').join('');
+  }
+  document.getElementById('impMsg').textContent='';
+}
+function closeImportReport(){document.getElementById('importReportModal').style.display='none';}
+document.getElementById('importReportModal').addEventListener('click',function(e){if(e.target===this)closeImportReport();});
+
+async function submitImportReport(){
+  const file=document.getElementById('impFile').files[0];
+  if(!file){document.getElementById('impMsg').innerHTML='<span style="color:var(--up)">请选择文件</span>';return;}
+  const fd=new FormData();
+  fd.append('file',file);
+  fd.append('ticker',document.getElementById('impTicker').value);
+  fd.append('report_type',document.getElementById('impType').value);
+  fd.append('title',document.getElementById('impTitle').value.trim());
+  document.getElementById('impMsg').innerHTML='<span style="color:var(--financial)">上传中…</span>';
+  try{
+    const r=await fetch('/api/reports/import',{method:'POST',body:fd});
+    const d=await r.json();
+    if(r.ok){
+      document.getElementById('impMsg').innerHTML='<span style="color:var(--down)">✓ 已导入：'+d.title+'</span>';
+      loadReports();
+      setTimeout(closeImportReport,1200);
+    } else {
+      document.getElementById('impMsg').innerHTML='<span style="color:var(--up)">'+(d.detail||'导入失败')+'</span>';
+    }
+  }catch(e){document.getElementById('impMsg').innerHTML='<span style="color:var(--up)">网络错误：'+e.message+'</span>';}
+}
+</script>
+
 
 <!-- ═══ COMMAND PALETTE ═══ -->
 <div class="palette-overlay" id="palette">
