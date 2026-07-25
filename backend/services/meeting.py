@@ -323,3 +323,66 @@ def _apply_decision(meeting_id, ticker, decision, summary):
                  nc.get("threshold"), nc.get("check_frequency"), "valid", f"meeting:{meeting_id}"))
     conn.commit()
     conn.close()
+
+
+# ══════════ 群聊模式（新）══════════════════════════
+# 用户发一条消息 → 四个智能体自动从各自专业视角回复，无需手动推进。
+
+def start_chat(ticker=None, topic=None):
+    """开始一个群聊会话（轻量，不需要议题也能聊）。"""
+    mid = uuid.uuid4().hex[:12]
+    conn = get_conn()
+    conn.execute("INSERT INTO meetings (id,topic,ticker,phase,status) VALUES (?,?,?,?,?)",
+                 (mid, topic or "自由讨论", ticker or "", "chat", "active"))
+    conn.commit()
+    conn.close()
+    return mid
+
+
+def group_respond(meeting_id, user_message):
+    """用户发消息后，四个智能体依次从专业视角自动回复。
+    返回本次新增的全部消息列表。"""
+    meeting = get_meeting_meta(meeting_id)
+    if not meeting:
+        raise ValueError("meeting not found")
+    ticker = meeting.get("ticker") or ""
+
+    # 记录用户消息
+    _add_message(meeting_id, "ceo", user_message)
+
+    # 构建上下文
+    company_ctx = _gather_company_context(ticker) if ticker else "（未指定公司，讨论市场/组合层面问题）"
+    history = _format_history(meeting_id)
+
+    new_msgs = []
+    for role in SPEAKER_ORDER:
+        focus = _ROLE_FOCUS[role]
+        prompt = f"""你是一家价值投资机构的「{SPEAKER_NAMES[role]}」，正在参加投资小组群聊。
+
+【你的专业视角】{focus}
+
+【讨论的公司/背景】
+{company_ctx}
+
+【完整聊天记录】
+{history}
+
+【CEO 刚说】{user_message}
+
+【要求】
+- 从你的专业角度回应 CEO 的问题/观点，给出有价值的分析
+- 如果你不同意其他智能体的观点，直接说
+- 简洁有力，150-250字，不要废话
+- 直接说内容，不要写"作为XX分析师"之类的开头
+- 不要输出 JSON，直接输出你的发言文字"""
+
+        try:
+            reply = llm_client.chat(prompt, tier="fast", temperature=0.7, max_tokens=600)
+            reply = reply.strip()
+        except Exception as e:
+            reply = f"（{SPEAKER_NAMES[role]}暂时无法发言：{str(e)[:50]}）"
+
+        _add_message(meeting_id, role, reply)
+        new_msgs.append({"speaker_role": role, "speaker_name": SPEAKER_NAMES[role], "content": reply})
+
+    return new_msgs

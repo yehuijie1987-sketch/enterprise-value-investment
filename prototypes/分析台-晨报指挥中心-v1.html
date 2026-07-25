@@ -378,7 +378,7 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 .cmd-company-row label{font-size:11px;color:var(--dim);flex-shrink:0;letter-spacing:.05em}
 .cmd-company-row select{flex:1;background:var(--bg2);color:var(--text);border:1px solid var(--line-strong);border-radius:7px;padding:7px 10px;font-size:12.5px;font-family:var(--mono);outline:none;cursor:pointer}
 .cmd-company-row select:focus{border-color:var(--gold)}
-.chat-messages{max-height:520px;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.chat-messages{max-height:calc(100vh - 320px);min-height:420px;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
 .chat-msg{display:flex;gap:11px;animation:rise .3s cubic-bezier(.22,1,.36,1)}
 .chat-av{width:34px;height:34px;border-radius:9px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:16px;background:var(--mbg,rgba(148,163,184,.08));border:1px solid var(--line)}
 .chat-body{flex:1;min-width:0}
@@ -685,31 +685,29 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
     <div class="meeting" id="meetingView">
       <div class="panel">
         <div class="panel-hd">
-          <div class="panel-title"><span class="tick" style="background:var(--valuation)"></span>投资决策会议 · 智能体群聊</div>
-          <div class="meta" id="meetingStatus">未开始</div>
-        </div>
-        <div id="meetingStart" style="padding:22px">
-          <div style="margin-bottom:14px">
-            <div style="font-size:11px;color:var(--dim);margin-bottom:6px">议题</div>
-            <input id="meetingTopic" placeholder="如：比亚迪现在值得建仓吗？" style="width:100%;background:var(--bg2);border:1px solid var(--line-strong);border-radius:8px;padding:10px 12px;color:var(--text);font-size:13px;outline:none">
+          <div class="panel-title"><span class="tick" style="background:var(--valuation)"></span>投资小组群聊</div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <select id="chatTicker" style="background:var(--bg2);border:1px solid var(--line-strong);border-radius:7px;padding:5px 10px;color:var(--text);font-size:11.5px;font-family:var(--mono);outline:none;cursor:pointer;max-width:140px">
+              <option value="">不指定公司</option>
+            </select>
+            <div class="meta" id="meetingStatus">随时开聊</div>
           </div>
-          <div style="margin-bottom:16px">
-            <div style="font-size:11px;color:var(--dim);margin-bottom:6px">目标公司</div>
-            <select id="meetingTicker" style="width:100%;background:var(--bg2);border:1px solid var(--line-strong);border-radius:8px;padding:10px 12px;color:var(--text);font-size:13px;outline:none"></select>
-          </div>
-          <button onclick="startMeeting()" style="width:100%;background:linear-gradient(135deg,var(--gold),#a67c2e);color:#0a0d12;border:none;border-radius:8px;padding:11px;font-size:13px;font-weight:700;cursor:pointer">开始会议</button>
-          <div style="font-size:11px;color:var(--faint);margin-top:12px;line-height:1.6">四个智能体将依次陈述→辩论，你可随时插话。每位发言约 1-2 分钟。</div>
         </div>
-        <div id="meetingChat" style="display:none">
-          <div class="chat-messages" id="chatMessages"></div>
-          <div class="chat-speaking" id="chatSpeaking" style="display:none"><span class="job-spinner"></span> 智能体正在发言…</div>
+        <div id="meetingChat">
+          <div class="chat-messages" id="chatMessages">
+            <div style="text-align:center;padding:40px 20px;color:var(--faint)">
+              <div style="font-size:28px;margin-bottom:12px">◈</div>
+              <div style="font-size:13px;color:var(--dim);margin-bottom:6px">向你的投资小组提问</div>
+              <div style="font-size:11.5px;line-height:1.8">四个智能体会从各自专业视角自动回复<br>行业研究员 · 财务分析师 · 估值分析师 · 风控专员<br><span style="color:var(--faint)">可选上方公司作为讨论背景，也可直接问市场/组合问题</span></div>
+            </div>
+          </div>
+          <div class="chat-speaking" id="chatSpeaking" style="display:none"><span class="job-spinner"></span> <span id="chatSpeakingText">智能体正在回复…</span></div>
           <div class="chat-input">
-            <input id="ceoInput" placeholder="CEO 发表意见或提问…" onkeydown="if(event.key==='Enter')ceoSpeak()">
-            <button onclick="ceoSpeak()">发送</button>
+            <input id="ceoInput" placeholder="问你的投资小组任何事… 如「IBM 现在该加仓还是止损？」" onkeydown="if(event.key==='Enter')sendChat()">
+            <button onclick="sendChat()">发送</button>
           </div>
           <div class="chat-controls">
-            <button onclick="advanceMeeting()" id="btnAdvance">下一位发言 ▸</button>
-            <button onclick="closeMeeting()" id="btnClose">结束并生成决议</button>
+            <button onclick="closeChat()" id="btnClose">📋 结束讨论 · 生成决议</button>
           </div>
         </div>
       </div>
@@ -730,7 +728,10 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
     <div class="panel" style="animation-delay:.1s">
       <div class="panel-hd">
         <div class="panel-title"><span class="tick" style="background:var(--up)"></span>持仓脉搏</div>
-        <div class="meta">8 只 · 日级</div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="meta" id="holdingCount">—</div>
+          <button onclick="openAddCompany()" title="添加跟踪公司" style="width:24px;height:24px;border-radius:7px;border:1px solid var(--line-strong);background:rgba(255,255,255,.05);color:var(--gold);font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s;line-height:1" onmouseover="this.style.borderColor='var(--gold)';this.style.background='rgba(212,168,83,.12)'" onmouseout="this.style.borderColor='';this.style.background=''">+</button>
+        </div>
       </div>
       <div id="holdings"></div>
     </div>
@@ -1018,7 +1019,7 @@ function switchMode(m){
   document.getElementById('briefingView').classList.toggle('off', m==='meeting');
   document.getElementById('meetingView').classList.toggle('on',v.meeting);
   if(v.board) initBoard();
-  if(m==='meeting'){ populateMeetingTickers(); loadMeetingHistory(); }
+  if(m==='meeting'){ populateChatTickers(); loadMeetingHistory(); }
   if(v.transmit) initTransmit();
 }
 document.querySelectorAll('.mode-tab').forEach(tab=>{
@@ -1565,95 +1566,106 @@ const ROLE_STYLE={
 };
 let curMeeting=null, meetingTimer=null;
 
-async function populateMeetingTickers(){
-  const sel=document.getElementById('meetingTicker');
-  if(sel.options.length>0) return;
+/* ── 群聊模式 ── */
+async function populateChatTickers(){
+  const sel=document.getElementById('chatTicker');
+  if(sel.options.length>1) return;
   await loadCompanies();
-  sel.innerHTML=COMPANIES_LIST.map(c=>'<option value="'+c.ticker+'">'+c.ticker+' · '+c.name+'</option>').join('');
+  sel.innerHTML='<option value="">不指定公司</option>'+COMPANIES_LIST.map(c=>'<option value="'+c.ticker+'">'+c.ticker+' · '+c.name+'</option>').join('');
 }
 
-async function startMeeting(){
-  const topic=document.getElementById('meetingTopic').value.trim();
-  const ticker=document.getElementById('meetingTicker').value;
-  if(!topic){ showToast('⚠️ 请输入议题'); return; }
-  if(!ticker){ showToast('⚠️ 请选择公司'); return; }
-  const r=await (await fetch('/api/meeting/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,ticker})})).json();
-  curMeeting=r.meeting_id;
-  document.getElementById('meetingStart').style.display='none';
-  document.getElementById('meetingChat').style.display='block';
-  document.getElementById('meetingStatus').textContent='进行中 · '+ticker;
-  showToast('✓ 会议已开始，点「下一位发言」推进');
-  startMeetingPoll();
-}
-
-function renderMeeting(d){
+function appendChatMsg(role, name, content){
   const box=document.getElementById('chatMessages');
-  let html=(d.messages||[]).map(m=>{
-    const st=ROLE_STYLE[m.speaker_role]||ROLE_STYLE.moderator;
-    return '<div class="chat-msg '+m.speaker_role+'" style="--mc:'+st.color+';--mbg:'+st.bg+'">'+
-      '<div class="chat-av" style="--mbg:'+st.bg+'">'+st.icon+'</div>'+
-      '<div class="chat-body"><div class="chat-name">'+m.speaker_name+'</div>'+
-      '<div class="chat-text">'+m.content+'</div></div></div>';
-  }).join('');
-  // 会议结束后展示决议卡片（决策回灌的可视化）
-  let dec=null;
-  if(d.decision){ try{ dec=typeof d.decision==='string'?JSON.parse(d.decision):d.decision; }catch(e){} }
-  if(d.status==='done' && dec){
-    const actColor={'建仓':'var(--down)','加仓':'var(--down)','持有':'var(--dim)','减仓':'var(--risk)','清仓':'var(--up)','观望':'var(--dim)'}[dec.action]||'var(--dim)';
-    let condHtml=(dec.new_conditions||[]).map(c=>'<div style="font-size:11px;color:var(--dim);margin-top:4px">· '+c.condition+'（'+(c.indicator||'')+' '+(c.threshold||'')+'）</div>').join('');
-    html+='<div class="decision-card">'+
-      '<div class="dec-hd">📋 会议决议 · 已回灌系统</div>'+
-      '<div class="dec-action" style="color:'+actColor+'">'+(dec.action||'—')+
-        (dec.position_pct!=null?' · 建议仓位 '+dec.position_pct+'%':'')+
-        (dec.stop_loss!=null?' · 止损 '+dec.stop_loss:'')+'</div>'+
-      (dec.rationale?'<div class="dec-rationale">'+dec.rationale+'</div>':'')+
-      (condHtml?'<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px"><div style="font-size:10px;color:var(--faint)">新增可证伪条件（已入证伪台账）：</div>'+condHtml+'</div>':'')+
-      '</div>';
-  }
-  box.innerHTML=html;
+  // 清除初始占位
+  if(box.querySelector('div[style*="text-align:center"]')) box.innerHTML='';
+  const st=ROLE_STYLE[role]||ROLE_STYLE.ceo;
+  const div=document.createElement('div');
+  div.className='chat-msg '+role;
+  div.style.setProperty('--mc',st.color);
+  div.style.setProperty('--mbg',st.bg);
+  div.innerHTML='<div class="chat-av" style="--mbg:'+st.bg+'">'+st.icon+'</div>'+
+    '<div class="chat-body"><div class="chat-name">'+name+'</div>'+
+    '<div class="chat-text">'+content+'</div></div>';
+  box.appendChild(div);
   box.scrollTop=box.scrollHeight;
-  document.getElementById('chatSpeaking').style.display=d.busy?'flex':'none';
-  document.getElementById('btnAdvance').disabled=d.busy||d.status==='done';
-  document.getElementById('btnClose').disabled=d.busy||d.status==='done';
-  document.getElementById('ceoInput').disabled=d.status==='done';
-  if(d.status==='done') document.getElementById('meetingStatus').textContent='已结束 · 决议已回灌';
 }
 
-function startMeetingPoll(){
-  if(meetingTimer) clearInterval(meetingTimer);
-  pollMeeting();
-  meetingTimer=setInterval(pollMeeting, 4000);
-}
-
-async function pollMeeting(){
-  if(!curMeeting) return;
-  try{
-    const d=await (await fetch('/api/meeting/'+curMeeting)).json();
-    renderMeeting(d);
-    if(d.status==='done'){ clearInterval(meetingTimer); meetingTimer=null; }
-  }catch(e){}
-}
-
-async function advanceMeeting(){
-  if(!curMeeting) return;
-  await fetch('/api/meeting/'+curMeeting+'/advance',{method:'POST'});
-  setTimeout(pollMeeting, 800);
-}
-
-async function ceoSpeak(){
+async function sendChat(){
   const inp=document.getElementById('ceoInput');
-  const content=inp.value.trim();
-  if(!content||!curMeeting) return;
+  const msg=inp.value.trim();
+  if(!msg) return;
   inp.value='';
-  await fetch('/api/meeting/'+curMeeting+'/ceo-speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content})});
-  setTimeout(pollMeeting, 800);
+  const ticker=document.getElementById('chatTicker').value;
+
+  // 显示用户消息
+  appendChatMsg('ceo','CEO（你）',msg);
+
+  // 显示 typing 指示
+  const speaking=document.getElementById('chatSpeaking');
+  const speakingText=document.getElementById('chatSpeakingText');
+  speaking.style.display='flex';
+  inp.disabled=true;
+  document.getElementById('meetingStatus').textContent='讨论中…';
+
+  try{
+    speakingText.textContent='智能体们正在讨论（约 20-30 秒）…';
+    const r=await fetch('/api/chat/send',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({message:msg, meeting_id:curMeeting||'', ticker:ticker})});
+    const d=await r.json();
+    if(!r.ok){ showToast('✗ '+(d.detail||'发送失败')); speaking.style.display='none'; inp.disabled=false; return; }
+    curMeeting=d.meeting_id;
+    // 逐条显示回复（带动画间隔）
+    for(const m of d.new_messages){
+      appendChatMsg(m.speaker_role, m.speaker_name, m.content);
+      await new Promise(r=>setTimeout(r,200));
+    }
+    document.getElementById('meetingStatus').textContent='进行中 · '+(ticker||'自由讨论');
+  }catch(e){
+    showToast('✗ 网络错误：'+e.message);
+  }
+  speaking.style.display='none';
+  inp.disabled=false;
+  inp.focus();
 }
 
-async function closeMeeting(){
-  if(!curMeeting) return;
-  await fetch('/api/meeting/'+curMeeting+'/close',{method:'POST'});
-  showToast('正在生成会议决议…');
-  setTimeout(pollMeeting, 1000);
+async function closeChat(){
+  if(!curMeeting){ showToast('⚠️ 还没有讨论内容'); return; }
+  showToast('⏳ 正在生成会议决议（约 10 秒）…');
+  document.getElementById('ceoInput').disabled=true;
+  document.getElementById('chatSpeaking').style.display='flex';
+  document.getElementById('chatSpeakingText').textContent='主持人正在汇总各方观点…';
+  try{
+    const r=await fetch('/api/chat/'+curMeeting+'/close',{method:'POST'});
+    const d=await r.json();
+    if(r.ok){
+      // 显示决议文字
+      appendChatMsg('moderator','主持人 · 决议',d.summary||'决议已生成');
+      // 显示结构化决策卡片
+      const dec=d.decision;
+      if(dec){
+        const box=document.getElementById('chatMessages');
+        const actColor={'建仓':'var(--down)','加仓':'var(--down)','持有':'var(--dim)','减仓':'var(--risk)','清仓':'var(--up)','观望':'var(--dim)'}[dec.action]||'var(--dim)';
+        let condHtml=(dec.new_conditions||[]).map(c=>'<div style="font-size:11px;color:var(--dim);margin-top:4px">· '+c.condition+'（'+(c.indicator||'')+' '+(c.threshold||'')+'）</div>').join('');
+        const card=document.createElement('div');
+        card.className='decision-card';
+        card.innerHTML='<div class="dec-hd">📋 会议决议 · 已回灌系统</div>'+
+          '<div class="dec-action" style="color:'+actColor+'">'+(dec.action||'—')+
+            (dec.position_pct!=null?' · 建议仓位 '+dec.position_pct+'%':'')+
+            (dec.stop_loss!=null?' · 止损 '+dec.stop_loss:'')+'</div>'+
+          (dec.rationale?'<div class="dec-rationale">'+dec.rationale+'</div>':'')+
+          (condHtml?'<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px"><div style="font-size:10px;color:var(--faint)">新增可证伪条件（已入证伪台账）：</div>'+condHtml+'</div>':'');
+        box.appendChild(card);
+        box.scrollTop=box.scrollHeight;
+      }
+      document.getElementById('meetingStatus').textContent='已结束 · 决议已回灌';
+      document.getElementById('btnClose').disabled=true;
+      showToast('✅ 会议决议已生成并回灌系统');
+    } else {
+      showToast('✗ '+(d.detail||'生成决议失败'));
+    }
+  }catch(e){ showToast('✗ 网络错误：'+e.message); }
+  document.getElementById('chatSpeaking').style.display='none';
+  document.getElementById('ceoInput').disabled=false;
 }
 
 async function loadMeetingHistory(){
@@ -1676,15 +1688,125 @@ async function loadMeetingHistory(){
 }
 async function openMeeting(mid){
   curMeeting=mid;
-  document.getElementById('meetingStart').style.display='none';
-  document.getElementById('meetingChat').style.display='block';
   const d=await (await fetch('/api/meeting/'+mid)).json();
   document.getElementById('meetingStatus').textContent=(d.status==='done'?'历史决议 · ':'进行中 · ')+(d.ticker||'');
-  renderMeeting(d);
-  if(d.status!=='done') startMeetingPoll();
+  // 渲染历史消息
+  const box=document.getElementById('chatMessages');
+  box.innerHTML='';
+  (d.messages||[]).forEach(m=>appendChatMsg(m.speaker_role, m.speaker_name, m.content));
+  if(d.status==='done') document.getElementById('btnClose').disabled=true;
 }
 
 renderTicker(); renderAgents(); renderBriefing(); renderCatalysts(); renderReports(); renderHoldings(); liveTick();
 </script>
+
+<!-- ═══ ADD COMPANY MODAL ═══ -->
+<div id="addCompanyModal" style="display:none;position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div style="width:400px;max-width:90vw;background:var(--panel-solid);border:1px solid var(--line-strong);border-radius:14px;padding:24px 26px;box-shadow:0 24px 80px rgba(0,0,0,.6)">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
+      <div style="font-family:var(--serif);font-weight:700;font-size:15px;color:var(--gold)">添加跟踪公司</div>
+      <button onclick="closeAddCompany()" style="background:none;border:none;color:var(--faint);font-size:18px;cursor:pointer;padding:4px">✕</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div>
+        <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:5px">股票代码 *</label>
+        <input id="addTicker" placeholder="如 TSM / 0700.HK / META" style="width:100%;background:var(--bg2);border:1px solid var(--line-strong);border-radius:8px;padding:10px 12px;color:var(--text);font-size:13px;font-family:var(--mono);outline:none" onfocus="this.style.borderColor='var(--gold)'" onblur="this.style.borderColor=''">
+      </div>
+      <div>
+        <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:5px">中文名（可选，不填自动获取）</label>
+        <input id="addName" placeholder="如 台积电" style="width:100%;background:var(--bg2);border:1px solid var(--line-strong);border-radius:8px;padding:10px 12px;color:var(--text);font-size:13px;outline:none" onfocus="this.style.borderColor='var(--gold)'" onblur="this.style.borderColor=''">
+      </div>
+      <div style="display:flex;gap:12px">
+        <div style="flex:1">
+          <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:5px">分组</label>
+          <input id="addGroup" placeholder="如 半导体" value="自选" style="width:100%;background:var(--bg2);border:1px solid var(--line-strong);border-radius:8px;padding:10px 12px;color:var(--text);font-size:13px;outline:none" onfocus="this.style.borderColor='var(--gold)'" onblur="this.style.borderColor=''">
+        </div>
+        <div style="flex:1">
+          <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:5px">跟踪级别</label>
+          <select id="addLevel" style="width:100%;background:var(--bg2);border:1px solid var(--line-strong);border-radius:8px;padding:10px 12px;color:var(--text);font-size:13px;outline:none;cursor:pointer">
+            <option value="watch">watch · 观察</option>
+            <option value="coverage">coverage · 覆盖</option>
+            <option value="holding">holding · 持仓</option>
+          </select>
+        </div>
+      </div>
+      <div id="addMsg" style="font-size:12px;min-height:18px;color:var(--dim)"></div>
+      <button id="addBtn" onclick="submitAddCompany()" style="width:100%;background:linear-gradient(135deg,var(--gold),#a67c2e);color:#0a0d12;border:none;border-radius:8px;padding:11px;font-size:13px;font-weight:700;cursor:pointer;transition:opacity .2s">添加并开始拉取数据</button>
+    </div>
+    <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
+      <div style="font-size:10px;color:var(--faint);letter-spacing:.1em;margin-bottom:8px">当前跟踪</div>
+      <div id="addCompanyList" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ── 添加/移除公司 ── */
+function openAddCompany(){
+  document.getElementById('addCompanyModal').style.display='flex';
+  document.getElementById('addTicker').value='';
+  document.getElementById('addName').value='';
+  document.getElementById('addMsg').textContent='';
+  renderCompanyList();
+  setTimeout(()=>document.getElementById('addTicker').focus(),100);
+}
+function closeAddCompany(){document.getElementById('addCompanyModal').style.display='none';}
+document.getElementById('addCompanyModal').addEventListener('click',function(e){if(e.target===this)closeAddCompany();});
+
+async function renderCompanyList(){
+  try{
+    const r=await fetch('/api/companies');
+    const list=await r.json();
+    document.getElementById('addCompanyList').innerHTML=list.map(c=>
+      `<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:6px;background:rgba(255,255,255,.04);border:1px solid var(--line);font-size:11px;font-family:var(--mono);color:var(--dim)">
+        ${c.ticker}<span style="color:var(--faint);font-family:var(--sans)">${c.name}</span>
+        <button onclick="removeCompany('${c.ticker}')" title="移除" style="background:none;border:none;color:var(--faint);cursor:pointer;font-size:13px;padding:0 2px;transition:color .2s" onmouseover="this.style.color='var(--up)'" onmouseout="this.style.color=''">×</button>
+      </span>`
+    ).join('');
+    const hc=document.getElementById('holdingCount');
+    if(hc) hc.textContent=list.length+' 只 · 日级';
+  }catch(e){}
+}
+
+async function submitAddCompany(){
+  const ticker=document.getElementById('addTicker').value.trim();
+  if(!ticker){document.getElementById('addMsg').innerHTML='<span style="color:var(--up)">请输入股票代码</span>';return;}
+  const btn=document.getElementById('addBtn');
+  const msg=document.getElementById('addMsg');
+  btn.disabled=true;btn.style.opacity='.5';
+  msg.innerHTML='<span style="color:var(--financial)">正在添加 '+ticker.toUpperCase()+'，拉取数据中…</span>';
+  try{
+    const r=await fetch('/api/companies',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        ticker:ticker,
+        name:document.getElementById('addName').value.trim(),
+        group_name:document.getElementById('addGroup').value.trim()||'自选',
+        tracking_level:document.getElementById('addLevel').value,
+        is_holding:document.getElementById('addLevel').value==='holding'
+      })});
+    const d=await r.json();
+    if(!r.ok){msg.innerHTML='<span style="color:var(--up)">'+(d.detail||'添加失败')+'</span>';return;}
+    msg.innerHTML='<span style="color:var(--down)">✓ 已添加 '+d.name+'（'+d.ticker+'）'+(d.facts_fetched?'，数据已就绪':'，数据稍后刷新')+'</span>';
+    document.getElementById('addTicker').value='';
+    document.getElementById('addName').value='';
+    renderCompanyList();
+  }catch(e){msg.innerHTML='<span style="color:var(--up)">网络错误：'+e.message+'</span>';}
+  finally{btn.disabled=false;btn.style.opacity='1';}
+}
+
+async function removeCompany(ticker){
+  if(!confirm('确定移除 '+ticker+' 及其全部分析数据？'))return;
+  try{
+    const r=await fetch('/api/companies/'+encodeURIComponent(ticker),{method:'DELETE'});
+    const d=await r.json();
+    if(r.ok){renderCompanyList();}
+    else{alert(d.detail||'移除失败');}
+  }catch(e){alert('网络错误：'+e.message);}
+}
+
+// 页面加载时更新持仓数量
+renderCompanyList();
+</script>
+
 </body>
 </html>

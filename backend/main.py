@@ -160,6 +160,84 @@ def companies():
                 tracking_level,report_currency FROM companies ORDER BY id""")
 
 
+# ── 添加 / 移除跟踪公司 ──
+class CompanyAddReq(BaseModel):
+    ticker: str
+    name: str = ""
+    group_name: str = "自选"
+    tracking_level: str = "watch"
+    is_holding: bool = False
+    thesis_summary: str = ""
+
+
+@app.post("/api/companies")
+def add_company(req: CompanyAddReq):
+    """添加一家公司到跟踪列表，自动从 yfinance 拉取基本信息和最新数据。"""
+    ticker = req.ticker.strip().upper()
+    if not ticker:
+        raise HTTPException(400, "ticker 不能为空")
+    conn = get_conn()
+    try:
+        if conn.execute("SELECT id FROM companies WHERE ticker=?", (ticker,)).fetchone():
+            raise HTTPException(409, f"{ticker} 已在跟踪列表中")
+        # 自动拉取公司信息
+        info = {"name_en": ticker, "market": "", "currency": "USD", "sector": ""}
+        try:
+            import yfinance as yf
+            t = yf.Ticker(ticker)
+            ti = t.info or {}
+            info = {
+                "name_en": ti.get("shortName") or ti.get("longName") or ticker,
+                "market": ti.get("exchange", ""),
+                "currency": ti.get("currency", "USD"),
+                "sector": ti.get("sector", ""),
+            }
+        except Exception:
+            pass
+        name = req.name.strip() or info["name_en"]
+        conn.execute("""INSERT INTO companies
+            (ticker,name,name_en,market,currency,report_currency,sector,group_name,tracking_level,is_holding,thesis_summary)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+            (ticker, name, info["name_en"], info["market"], info["currency"], info["currency"],
+             info["sector"], req.group_name, req.tracking_level, int(req.is_holding), req.thesis_summary))
+        conn.commit()
+        cid = conn.execute("SELECT id FROM companies WHERE ticker=?", (ticker,)).fetchone()["id"]
+        # 拉取最新数据快照（失败不阻塞）
+        facts_ok = False
+        try:
+            from services.data_fetcher import build_current_facts, store_facts
+            facts = build_current_facts(ticker, info["currency"])
+            store_facts(conn, cid, facts)
+            facts_ok = True
+        except Exception as e:
+            print(f"[add_company] {ticker} 数据拉取失败: {e}")
+        return {"status": "ok", "id": cid, "ticker": ticker, "name": name,
+                "name_en": info["name_en"], "facts_fetched": facts_ok}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/companies/{ticker}")
+def remove_company(ticker: str):
+    """移除一家公司及其全部关联数据。"""
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT id,name FROM companies WHERE ticker=?", (ticker,)).fetchone()
+        if not row:
+            raise HTTPException(404, f"{ticker} 不在跟踪列表中")
+        cid = row["id"]
+        conn.execute("PRAGMA foreign_keys=ON")
+        for t in ["industry_context","catalysts","theses","valuations","reports",
+                  "fetch_log","financial_history","price_history","current_facts"]:
+            conn.execute(f"DELETE FROM {t} WHERE company_id=?", (cid,))
+        conn.execute("DELETE FROM analysis_jobs WHERE ticker=?", (ticker,))
+        conn.execute("DELETE FROM companies WHERE id=?", (cid,))
+        conn.commit()
+        return {"status": "ok", "removed": ticker, "name": row["name"]}
+    finally:
+        conn.close()
+
+
 @app.get("/api/facts")
 def facts():
     """全部公司的统一事实（看板主数据源），含日涨跌幅。"""
@@ -362,6 +440,50 @@ def latest_weekly():
     if not b:
         raise HTTPException(404, "尚无周报，请先 POST /api/weekly/generate")
     return b
+
+
+# ══════════ 群聊模式（新）══════════════════════════
+class ChatSendReq(BaseModel):
+    message: str
+    meeting_id: str = ""
+    ticker: str = ""
+
+
+@app.post("/api/chat/send")
+def chat_send(req: ChatSendReq):
+    """群聊：用户发一条消息，四个智能体自动从各自专业视角回复。
+    首次发送时自动创建会话（可传 ticker 指定讨论的公司）。"""
+    if not req.message.strip():
+        raise HTTPException(400, "消息不能为空")
+    mid = req.meeting_id.strip()
+    if not mid:
+        mid = meeting.start_chat(ticker=req.ticker.strip(), topic=req.message[:40])
+    try:
+        new_msgs = meeting.group_respond(mid, req.message.strip())
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    return {"meeting_id": mid, "new_messages": new_msgs}
+
+
+@app.post("/api/chat/{meeting_id}/close")
+def chat_close(meeting_id: str):
+    """结束群聊，生成会议决议并回灌系统。"""
+    meta = meeting.get_meeting_meta(meeting_id)
+    if not meta:
+        raise HTTPException(404, "meeting not found")
+    result = meeting.close_meeting(meeting_id)
+    # 重新读取完整会议数据（含 decision JSON）
+    updated = meeting.get_meeting_meta(meeting_id)
+    decision = None
+    if updated and updated.get("decision"):
+        import json as _j
+        try:
+            decision = _j.loads(updated["decision"])
+        except Exception:
+            pass
+    return {"status": "ok", "meeting_id": meeting_id,
+            "summary": result.get("content", ""),
+            "decision": decision}
 
 
 # ══════════ 智能体群聊会议 ══════════
