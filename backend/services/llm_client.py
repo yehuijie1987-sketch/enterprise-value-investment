@@ -67,7 +67,8 @@ def get_client():
             raise RuntimeError(
                 "未配置 LLM API key。生产环境请设置环境变量 DASHSCOPE_API_KEY，"
                 "或在项目根目录 .env 文件中配置。")
-        _client = OpenAI(api_key=api_key, base_url=base_url)
+        # 深度分析需联网搜索+长文生成，单次请求可能数分钟：加长超时(20分钟)+自动重试，避免 "Connection error"
+        _client = OpenAI(api_key=api_key, base_url=base_url, timeout=1200.0, max_retries=3)
     return _client
 
 
