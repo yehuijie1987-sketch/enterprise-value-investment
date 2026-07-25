@@ -875,9 +875,9 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
     </div>
   </div>
   <div class="panel" style="margin-top:16px">
-    <div class="panel-hd"><div class="panel-title"><span class="tick" style="background:var(--industry)"></span>持仓横向对比 · 估值矩阵</div><div class="meta">颜色=相对优劣</div></div>
+    <div class="panel-hd"><div class="panel-title"><span class="tick" style="background:var(--industry)"></span>同业横向对比 · 估值矩阵</div><div class="meta">真实数据 · 颜色=相对优劣 · ◈当前/同组</div></div>
     <div style="overflow-x:auto"><table class="heat-table" id="heatTable"></table></div>
-    <div class="legend"><span><span style="color:var(--down)">■</span> 同业较优</span><span><span style="color:var(--up)">■</span> 同业较弱</span><span>数据为日级刷新 · 财报数据为最新季度</span></div>
+    <div class="legend"><span><span style="color:var(--down)">■</span> 同业较优</span><span><span style="color:var(--up)">■</span> 同业较弱</span><span>全部跟踪公司真实数据 · 财报为最新季度</span></div>
   </div>
 </section>
 
@@ -1272,6 +1272,34 @@ function buildRatios(f){
     ['市值', f.market_cap==null?'—':(f.market_cap/1e9).toFixed(0)+'B', (f.currency||'')+' · 实时', 'good'],
   ];
 }
+/* ── 趋势洞察：基于真实数据生成分析观点（3.4）── */
+function makeRevNote(d){
+  const rev=d.rev, g=d.growth, n=rev.length;
+  if(n<2) return '有效季度不足（'+n+' 季），暂无法判断营收趋势。';
+  const latest=rev[n-1], latestG=g[n-1], prevG=n>2?g[n-2]:null;
+  const dir = latestG>0?'增长':(latestG<0?'下滑':'持平');
+  const mom = prevG==null?'':(latestG>prevG?'，增速较上季加快':(latestG<prevG?'，增速较上季放缓':''));
+  let up=0,dn=0; for(let i=n-1;i>=1;i--){ if(g[i]>0)up++; else break; } for(let i=n-1;i>=1;i--){ if(g[i]<0)dn++; else break; }
+  const streak = up>=2?'（连续 '+up+' 季环比正增长）':(dn>=2?'（连续 '+dn+' 季环比负增长，需警惕）':'');
+  return '最新季营收 <b>'+latest+' 亿</b>，环比 <b>'+(latestG>=0?'+':'')+latestG+'%</b> '+dir+streak+mom+'。';
+}
+function makeMarginNote(d){
+  const vg=d.gm.filter(v=>v!=null);
+  if(!vg.length) return '利润率数据不足，暂无法判断。';
+  const g0=vg[vg.length-1], gPrev=vg.length>1?vg[vg.length-2]:null;
+  const vf=d.fm.filter(v=>v!=null); const f0=vf.length?vf[vf.length-1]:null;
+  const gmTrend = gPrev==null?'':(g0>gPrev?'（环比 +'+(g0-gPrev).toFixed(1)+'pct，盈利能力改善）':(g0<gPrev?'（环比 '+(g0-gPrev).toFixed(1)+'pct，盈利能力承压）':'（环比持平）'));
+  return '毛利率 <b>'+g0.toFixed(1)+'%</b>'+gmTrend+(f0!=null?'；净利率 <b>'+f0.toFixed(1)+'%</b>。':'。');
+}
+function makeRoicNote(d){
+  const roic=d.roic.filter(v=>v!=null);
+  if(!roic.length) return 'ROE 数据不足，暂无法判断价值创造。';
+  const r0=roic[roic.length-1], wacc=d.wacc;
+  if(wacc==null) return '最新季 ROE <b>'+r0.toFixed(1)+'%</b>（年化口径）；尚未做估值分析，暂无 WACC 基准对比。';
+  const above=roic.filter(v=>v>wacc).length;
+  const verdict = r0>wacc?'ROE 高于 WACC，<b>价值创造为正</b>':'ROE 低于 WACC，<b>价值创造为负，需警惕</b>';
+  return '最新季 ROE <b>'+r0.toFixed(1)+'%</b> vs WACC '+wacc+'%，'+verdict+'；近 '+roic.length+' 季中 '+above+' 季 ROE 高于 WACC。';
+}
 async function loadBoard(){
   // 优先用后端注入的数据（无需 fetch，兼容内置浏览器）；fetch 作兜底
   let facts;
@@ -1290,16 +1318,17 @@ async function loadBoard(){
     const rev=valid.map(q=>+(q.revenue/1e8).toFixed(1));
     const growth=rev.map((v,idx)=> (idx>0&&rev[idx-1]) ? +((v-rev[idx-1])/rev[idx-1]*100).toFixed(1) : 0);
     BOARD[f.ticker]={
-      name:f.ticker, cn:f.name, px:f.price, chg:f.chg_pct,
+      name:f.ticker, cn:f.name, market:f.market, px:f.price, chg:f.chg_pct,
       iv:o.iv, ivLow:o.ivLow, ivHigh:o.ivHigh, mos:o.mos, rating:o.rating||'待分析', wacc:o.wacc, cur:o.cur||f.currency,
       qs:valid.map(q=>q.period), rev:rev, growth:growth,
       gm:valid.map(q=>q.gross_margin), om:valid.map(q=>q.operating_margin), fm:valid.map(q=>q.net_margin),
       roic:valid.map(q=>q.roe),
+      group:f.group_name, pe:f.pe_ttm, pb:f.pb, roe:f.roe, gm0:f.gross_margin, nm0:f.net_margin,
       ratios:buildRatios(f),
-      revNote:'<b>实时数据</b> · 来自统一事实表。'+f.name+'（报告币种 '+(f.report_currency||f.currency)+'），营收单位：亿。共 '+valid.length+' 个有效季度。',
-      marginNote:'<b>实时数据</b> · 毛利率/营业利润率/净利率来自季度财报，与 V3.1 趋势口径一致。',
-      roicNote:'<b>实时数据</b> · 此处显示年化 ROE（季度净利×4/权益）。ROIC 待补充投入资本后计算。',
     };
+    BOARD[f.ticker].revNote=makeRevNote(BOARD[f.ticker]);
+    BOARD[f.ticker].marginNote=makeMarginNote(BOARD[f.ticker]);
+    BOARD[f.ticker].roicNote=makeRoicNote(BOARD[f.ticker]);
   }
   if(!BOARD[curBoard]) curBoard=Object.keys(BOARD)[0];
 };
@@ -1325,11 +1354,14 @@ function revChart(d){
 }
 function marginChart(d){
   const W=560,H=170,pl=40,pr=16,pt=20,pb=24,iw=W-pl-pr,ih=H-pt-pb;
-  const series=[{k:'gm',c:'#2dd4bf',n:'毛利率'},{k:'om',c:'#60a5fa',n:'营业利润率'},{k:'fm',c:'#d4a853',n:'FCF率'}];
-  const all=[].concat(...series.map(s=>d[s.k]));const vMax=Math.max(...all)*1.12,vMin=Math.min(...all)*0.8;
+  const series=[{k:'gm',c:'#2dd4bf',n:'毛利率'},{k:'om',c:'#60a5fa',n:'营业利润率'},{k:'fm',c:'#d4a853',n:'净利率'}];
+  const all=[].concat(...series.map(s=>d[s.k])).filter(v=>v!=null);
+  if(!all.length) return '<div style="color:var(--faint);font-size:12px;padding:34px 0;text-align:center">利润率数据不足，暂无法绘制</div>';
+  const vMax=Math.max(...all)*1.12,vMin=Math.min(...all)*0.8;
   let grid='',lines='',legend='';
   for(let g=0;g<=3;g++){const y=pt+ih-(g/3)*ih;grid+=`<line x1="${pl}" y1="${y}" x2="${W-pr}" y2="${y}" stroke="rgba(148,163,184,.08)"/>`;grid+=axisTxt(pl-6,y+3,(vMin+(g/3)*(vMax-vMin)).toFixed(0)+'%','end');}
-  series.forEach(s=>{let pts=[];d[s.k].forEach((v,i)=>{const x=pl+(i+.5)*(iw/d.qs.length),y=pt+ih-((v-vMin)/(vMax-vMin))*ih;pts.push(x.toFixed(1)+','+y.toFixed(1));});
+  series.forEach(s=>{let pts=[];d[s.k].forEach((v,i)=>{ if(v==null) return; const x=pl+(i+.5)*(iw/d.qs.length),y=pt+ih-((v-vMin)/(vMax-vMin))*ih;pts.push(x.toFixed(1)+','+y.toFixed(1));});
+    if(!pts.length) return;
     lines+=`<polyline points="${pts.join(' ')}" fill="none" stroke="${s.c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
     const[lx,ly]=pts[pts.length-1].split(',');lines+=`<circle cx="${lx}" cy="${ly}" r="3" fill="#0a0d12" stroke="${s.c}" stroke-width="1.8"/>`;});
   d.qs.forEach((q,i)=>{lines+=axisTxt(pl+(i+.5)*(iw/d.qs.length),H-8,q);});
@@ -1338,16 +1370,20 @@ function marginChart(d){
 }
 function roicChart(d){
   const W=1060,H=152,pl=40,pr=16,pt=16,pb=24,iw=W-pl-pr,ih=H-pt-pb;
-  const vMax=Math.max(...d.roic,d.wacc)*1.2;
-  const waccY=pt+ih-(d.wacc/vMax)*ih;
+  const roicVals=d.roic.filter(v=>v!=null);
+  if(!roicVals.length) return '<div style="color:var(--faint);font-size:12px;padding:34px 0;text-align:center">ROE/ROIC 数据不足，暂无法绘制</div>';
+  const wacc=(d.wacc!=null)?d.wacc:null;
+  const vMax=(Math.max(...roicVals, wacc!=null?wacc:0)*1.2)||1;
   let grid='',bars='';
   for(let g=0;g<=3;g++){const y=pt+ih-(g/3)*ih;grid+=`<line x1="${pl}" y1="${y}" x2="${W-pr}" y2="${y}" stroke="rgba(148,163,184,.08)"/>`;grid+=axisTxt(pl-6,y+3,(vMax*g/3).toFixed(0)+'%','end');}
-  d.roic.forEach((v,i)=>{const x=pl+(i+.5)*(iw/d.qs.length),h=(v/vMax)*ih,ok=v>d.wacc;
-    bars+=`<rect x="${(x-20).toFixed(1)}" y="${(pt+ih-h).toFixed(1)}" width="40" height="${h.toFixed(1)}" rx="3" fill="${ok?'#34d399':'#f43f5e'}" opacity="${(0.35+0.65*i/(d.roic.length-1)).toFixed(2)}"/>`;
+  d.roic.forEach((v,i)=>{ if(v==null) return;
+    const x=pl+(i+.5)*(iw/d.qs.length),h=(v/vMax)*ih,ok=wacc!=null?v>wacc:v>0;
+    bars+=`<rect x="${(x-20).toFixed(1)}" y="${(pt+ih-h).toFixed(1)}" width="40" height="${h.toFixed(1)}" rx="3" fill="${ok?'#34d399':'#f43f5e'}" opacity="${(0.35+0.65*i/Math.max(1,d.roic.length-1)).toFixed(2)}"/>`;
     bars+=axisTxt(x,pt+ih-h-6,v+'%','middle',ok?'#34d399':'#f43f5e');
     bars+=axisTxt(x,H-8,d.qs[i]);});
-  bars+=`<line x1="${pl}" y1="${waccY}" x2="${W-pr}" y2="${waccY}" stroke="#fb923c" stroke-width="1.6" stroke-dasharray="6 4"/>`;
-  bars+=axisTxt(W-pr,waccY-6,'WACC '+d.wacc+'%','end','#fb923c');
+  if(wacc!=null){ const waccY=pt+ih-(wacc/vMax)*ih;
+    bars+=`<line x1="${pl}" y1="${waccY}" x2="${W-pr}" y2="${waccY}" stroke="#fb923c" stroke-width="1.6" stroke-dasharray="6 4"/>`;
+    bars+=axisTxt(W-pr,waccY-6,'WACC '+wacc+'%','end','#fb923c'); }
   return `<svg viewBox="0 0 ${W} ${H}">${grid}${bars}</svg>`;
 }
 function gauge(d){
@@ -1373,10 +1409,10 @@ function gauge(d){
 /* ── render board ── */
 function renderChips(){
   const keys=Object.keys(BOARD);
-  document.getElementById('chips').innerHTML=keys.map(k=>{const d=BOARD[k];const up=d.chg>=0;
+  document.getElementById('chips').innerHTML=keys.map(k=>{const d=BOARD[k];const chg=d.chg;const up=(chg||0)>=0;
     return `<div class="chip ${k===curBoard?'on':''}" onclick="setBoard('${k}')">
       <div><div class="ct">${d.name}</div><div class="cn">${d.cn}</div></div>
-      <div class="cc ${up?'u':'d'}">${up?'+':''}${d.chg}%</div></div>`;}).join('');
+      <div class="cc ${up?'u':'d'}">${chg!=null?((up?'+':'')+chg+'%'):'—'}</div></div>`;}).join('');
   updateChipsToggle(keys.length);
 }
 function updateChipsToggle(n){
@@ -1395,19 +1431,25 @@ function renderVal(){
   const hasVal=d.iv!=null;
   document.getElementById('valCard').innerHTML=`
     <div class="panel-title" style="margin-bottom:12px"><span class="tick" style="background:var(--valuation)"></span>估值定位 · V3.0</div>
-    <div class="val-price"><span class="big">${d.px}</span><span class="cur">${cur} · 实时现价</span><span class="cc ${up?'u':'d'}" style="font-size:13px">${up?'+':''}${chg}%</span></div>
+    <div class="val-price"><span class="big">${d.px}</span><span class="cur">${cur}${d.market?' · '+d.market:''} · 实时现价</span><span class="cc ${up?'u':'d'}" style="font-size:13px">${up?'+':''}${chg}%</span></div>
     <div class="gauge-wrap">${hasVal?gauge(d):'<div style="color:var(--faint);font-size:12px;padding:24px 0">尚未做 V3.0 估值分析</div>'}</div>
     <div class="val-row"><span class="k">概率加权内在价值</span><span class="v" style="color:var(--gold)">${hasVal?sym+d.iv:'—'}</span></div>
     <div class="val-row"><span class="k">估值区间（悲观-乐观）</span><span class="v">${hasVal?sym+d.ivLow+' – '+sym+d.ivHigh:'—'}</span></div>
-    <div class="val-row"><span class="k">安全边际</span><span class="v" style="color:${d.mos>=20?'var(--down)':'var(--financial)'}">${hasVal?d.mos+'%':'—'}</span></div>
+    <div class="val-row"><span class="k">安全边际</span><span class="v" style="color:${(hasVal&&d.mos>=20)?'var(--down)':'var(--financial)'}">${hasVal?(d.mos!=null?d.mos+'%':'—'):'—'}</span></div>
     <div class="val-row" style="border-bottom:none"><span class="k">WACC（折现率）</span><span class="v">${d.wacc!=null?d.wacc+'%':'—'}</span></div>
     <div class="rating-pill">◈ ${d.rating||'待分析'}</div>
     ${d.fromDb?'<div style="margin-top:8px;font-size:10px;color:var(--down);font-family:var(--mono)">● 估值来自最新智能体分析（实时回灌）</div>':''}`;
 }
 function renderRatios(){
   const d=BOARD[curBoard];
-  document.getElementById('ratios').innerHTML=d.ratios.map(r=>`
-    <div class="ratio"><div class="rk">${r[0]}</div><div class="rv">${r[1]}</div><div class="rd ${r[3]}">${r[3]==='good'?'▲':r[3]==='warn'?'◆':'▼'} ${r[2]}</div></div>`).join('');
+  const peers=Object.values(BOARD).filter(b=>b.group&&d.group&&b.group===d.group&&b.name!==d.name);
+  const pavg=(key)=>{ const vals=peers.map(p=>p[key]).filter(v=>v!=null&&!isNaN(v)); return vals.length?+(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1):null; };
+  const peerKeys={'PE (TTM)':'pe','PB':'pb','ROE':'roe','毛利率':'gm0','净利率':'nm0'};
+  const pct={'ROE':1,'毛利率':1,'净利率':1};
+  document.getElementById('ratios').innerHTML=d.ratios.map(r=>{
+    const pk=peerKeys[r[0]]; const pa=pk!=null?pavg(pk):null;
+    const peerLine=(peers.length&&pa!=null)?`<div style="font-size:9.5px;color:var(--faint);margin-top:3px;font-family:var(--mono)">同业均值 ${pa}${pct[r[0]]?'%':''}</div>`:'';
+    return `<div class="ratio"><div class="rk">${r[0]}</div><div class="rv">${r[1]}</div>${peerLine}<div class="rd ${r[3]}">${r[3]==='good'?'▲':r[3]==='warn'?'◆':'▼'} ${r[2]}</div></div>`;}).join('');
 }
 function renderCharts(){
   const d=BOARD[curBoard];
@@ -1418,27 +1460,26 @@ function renderCharts(){
   document.getElementById('marginInsight').innerHTML=`<span class="who">财务分析师 · 利润质量</span>${d.marginNote}`;
   document.getElementById('roicInsight').innerHTML=`<span class="who">估值分析师 · 价值创造</span>${d.roicNote}`;
 }
-const HEAT=[
- ['AAPL','苹果',28.5,42,145,6,46.2,3.4],
- ['TSM','台积电',24.5,6.8,31,32,59.5,3.8],
- ['NVDA','英伟达',38.2,42,115,40,73.8,2.8],
- ['MSFT','微软',34.1,11.2,38,13,69.5,2.9],
- ['IBM','IBM',18.8,8.2,22,9,57.2,7.3],
- ['ASML','阿斯麦',30.5,14.2,52,20,51.0,2.2],
- ['TCEHY','腾讯',17.2,3.4,24,8,53.0,4.5],
- ['META','Meta',25.8,8.9,36,15,81.5,3.1],
-];
 function renderHeat(){
-  const cols=[['PE(TTM)',1],['PB',1],['ROE%',0],['营收增速%',0],['毛利率%',0],['FCF收益率%',0]];
-  const vals=HEAT.map(r=>r.slice(2));
-  const bestWorst=cols.map((c,ci)=>{const col=vals.map(v=>v[ci]);
-    return c[1]/*lower better*/?[Math.min(...col),Math.max(...col)]:[Math.max(...col),Math.min(...col)];});
+  const rows=Object.values(BOARD);
+  const el=document.getElementById('heatTable');
+  if(!rows.length){ el.innerHTML=''; return; }
+  const cols=[['PE(TTM)',b=>b.pe,1],['PB',b=>b.pb,1],['ROE%',b=>b.roe,0],['毛利率%',b=>b.gm0,0],['净利率%',b=>b.nm0,0],['营收增速%',b=>(b.growth&&b.growth.length>1?b.growth[b.growth.length-1]:null),0]];
+  const data=rows.map(b=>cols.map(c=>{ const v=c[1](b); return (v==null||isNaN(v))?null:+(+v).toFixed(1); }));
+  const bestWorst=cols.map((c,ci)=>{ const col=data.map(r=>r[ci]).filter(v=>v!=null); if(!col.length) return [null,null];
+    return c[2]?[Math.min(...col),Math.max(...col)]:[Math.max(...col),Math.min(...col)]; });
+  const cur=BOARD[curBoard];
   let head='<tr><th>公司</th>'+cols.map(c=>`<th>${c[0]}</th>`).join('')+'</tr>';
-  let body=HEAT.map(r=>{
-    const tds=r.slice(2).map((v,ci)=>{const[best,worst]=bestWorst[ci];
-      const cls=v===best?'best':v===worst?'worst':'';return `<td class="${cls}">${v}</td>`;}).join('');
-    return `<tr><td>${r[0]} <span style="color:var(--faint);font-weight:400;font-size:10px">${r[1]}</span></td>${tds}</tr>`;}).join('');
-  document.getElementById('heatTable').innerHTML=head+body;
+  let body=rows.map((b,ri)=>{
+    const isCur=b.name===curBoard;
+    const peer=cur&&b.group&&cur.group&&b.group===cur.group&&!isCur;
+    const tds=data[ri].map((v,ci)=>{ const[bw,ws]=bestWorst[ci];
+      const cls=v==null?'':(v===bw?'best':v===ws?'worst':'');
+      return `<td class="${cls}">${v==null?'—':v}</td>`; }).join('');
+    const tag=isCur?' <span style="color:var(--gold);font-size:9px">◈当前</span>':(peer?' <span style="color:var(--industry);font-size:9px">同组</span>':'');
+    return `<tr ${isCur?'style="background:rgba(212,168,83,.07)"':''}><td>${b.name} <span style="color:var(--faint);font-weight:400;font-size:10px">${b.cn}${tag}</span></td>${tds}</tr>`;
+  }).join('');
+  el.innerHTML=head+body;
 }
 function setBoard(k){curBoard=k;renderChips();renderVal();renderRatios();renderCharts();}
 async function initBoard(){await loadBoard();renderChips();renderVal();renderRatios();renderCharts();renderHeat();}
