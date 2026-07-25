@@ -483,7 +483,8 @@ def _run_job(ctx):
         else:
             result = deep_analyze_direct(ctx["ticker"], ctx["task_type"])
         result_path.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
-        _ingest(conn, ctx, result, str(result_path))
+        # 报告中心：分析产出先登记为'待审阅'报告，不再自动回灌（用户审阅确认后再回灌）
+        _index_report(conn, ctx, result, str(result_path))
         conn.execute("UPDATE analysis_jobs SET status='done', result_path=?, report_path=?, finished_at=? WHERE id=?",
                      (str(result_path), result.get("report_path"), _now(), job_id))
         conn.commit()
@@ -524,12 +525,8 @@ def _ingest(conn, ctx, result, result_path):
              result.get("transmission_lag"), result.get("transmission_path"), result.get("bottleneck"),
              json.dumps(ki, ensure_ascii=False) if ki else None, result.get("industry_thesis"),
              json.dumps(ir, ensure_ascii=False) if ir else None, job_id, _now()))
-        conn.execute("""INSERT INTO reports (company_id,report_type,title,file_path,rating,key_conclusion)
-            VALUES (?,?,?,?,?,?)""",
-            (cid, "industry", f"{ctx['name']}_产业交接_{result.get('analyzed_at','')}",
-             result.get("report_path"), result.get("sentiment"), result.get("industry_thesis")))
         conn.commit()
-        return  # 产业交接不回灌估值/证伪
+        return  # 产业交接只回灌 industry_context，不回灌估值/证伪
 
     # 1. 估值叠加（仅价值投资/财报任务有估值结论）
     if result.get("intrinsic_value") is not None or result.get("rating"):
@@ -561,16 +558,7 @@ def _ingest(conn, ctx, result, result_path):
                     (cid, "falsifiable", fc.get("condition"), fc.get("indicator"),
                      fc.get("threshold"), fc.get("check_frequency"), "valid", job_id))
 
-    # 3. 报告索引
-    conn.execute("""INSERT INTO reports
-        (company_id,report_type,title,file_path,period,rating,intrinsic_value,safety_margin,key_conclusion)
-        VALUES (?,?,?,?,?,?,?,?,?)""",
-        (cid, cfg["report_type"], f"{ctx['name']}_{cfg['report_type']}_{result.get('analyzed_at','')}",
-         result.get("report_path"), None, result.get("rating"),
-         result.get("intrinsic_value"), result.get("safety_margin"), result.get("key_conclusion")))
-    conn.commit()
-
-    # 4. 催化剂
+    # 3. 催化剂
     cats = result.get("catalysts") or []
     for ct in cats:
         if isinstance(ct, dict) and ct.get("event"):
@@ -593,5 +581,66 @@ def list_jobs(limit=20):
     try:
         return [dict(r) for r in conn.execute(
             "SELECT * FROM analysis_jobs ORDER BY created_at DESC LIMIT ?", (limit,))]
+    finally:
+        conn.close()
+
+
+# ══════════ 报告中心：登记 / 审阅 / 回灌 ══════════
+def _index_report(conn, ctx, result, result_path):
+    """分析完成后，把报告登记为'待审阅'（不回灌数据库）。用户确认后再 approve_report 回灌。"""
+    cid = ctx["company_id"]
+    job_id = ctx["job_id"]
+    cfg = TASK_CONFIG[ctx["task_type"]]
+    report_type = cfg["report_type"]
+    if ctx["task_type"] == "industry_handoff":
+        title = f"{ctx['name']}_产业交接_{result.get('analyzed_at','')}"
+        rating = result.get("sentiment")
+        conclusion = result.get("industry_thesis")
+    else:
+        title = f"{ctx['name']}_{report_type}_{result.get('analyzed_at','')}"
+        rating = result.get("rating")
+        conclusion = result.get("key_conclusion")
+    conn.execute("""INSERT INTO reports
+        (company_id,report_type,title,file_path,period,rating,intrinsic_value,safety_margin,
+         key_conclusion,review_status,result_path,job_id,task_type)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (cid, report_type, title, result.get("report_path"), None, rating,
+         result.get("intrinsic_value"), result.get("safety_margin"), conclusion,
+         "pending", result_path, job_id, ctx["task_type"]))
+    conn.commit()
+
+
+def approve_report(report_id):
+    """用户审阅通过 → 回灌数据库（valuations/theses/industry_context/catalysts），标记 approved。"""
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM reports WHERE id=?", (report_id,)).fetchone()
+        if not row:
+            raise ValueError(f"报告 {report_id} 不存在")
+        if row["review_status"] == "approved":
+            return {"status": "already_approved", "report_id": report_id}
+        result_path = row["result_path"]
+        if not result_path or not Path(result_path).exists():
+            raise ValueError("找不到该报告的结构化结果文件，无法回灌")
+        result = json.loads(Path(result_path).read_text(encoding="utf-8"))
+        co = conn.execute("SELECT ticker,name FROM companies WHERE id=?", (row["company_id"],)).fetchone()
+        task_type = row["task_type"] or row["report_type"]
+        ctx = {"company_id": row["company_id"], "job_id": row["job_id"] or str(row["id"]),
+               "task_type": task_type, "ticker": co["ticker"] if co else "", "name": co["name"] if co else ""}
+        _ingest(conn, ctx, result, result_path)
+        conn.execute("UPDATE reports SET review_status='approved' WHERE id=?", (report_id,))
+        conn.commit()
+        return {"status": "approved", "report_id": report_id}
+    finally:
+        conn.close()
+
+
+def discard_report(report_id):
+    """用户丢弃报告 → 不回灌，标记 discarded。"""
+    conn = get_conn()
+    try:
+        conn.execute("UPDATE reports SET review_status='discarded' WHERE id=?", (report_id,))
+        conn.commit()
+        return {"status": "discarded", "report_id": report_id}
     finally:
         conn.close()

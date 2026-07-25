@@ -17,6 +17,25 @@ def get_conn(db_path: Path = DB_PATH) -> sqlite3.Connection:
     return conn
 
 
+def migrate(db_path: Path = DB_PATH) -> None:
+    """对已有数据库做轻量迁移：补齐 reports 表新增列（幂等）。"""
+    conn = get_conn(db_path)
+    try:
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(reports)")}
+        additions = [
+            ("review_status", "TEXT DEFAULT 'approved'"),
+            ("result_path", "TEXT"),
+            ("job_id", "TEXT"),
+            ("task_type", "TEXT"),
+        ]
+        for name, typ in additions:
+            if name not in cols:
+                conn.execute(f"ALTER TABLE reports ADD COLUMN {name} {typ}")
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def init_db(db_path: Path = DB_PATH) -> None:
     """执行 schema.sql 初始化数据库（幂等）。"""
     conn = get_conn(db_path)
@@ -25,6 +44,7 @@ def init_db(db_path: Path = DB_PATH) -> None:
         conn.commit()
     finally:
         conn.close()
+    migrate(db_path)
 
 
 if __name__ == "__main__":
