@@ -249,10 +249,11 @@ def compute_indicators(fast: dict, fin: dict, report_ccy: str) -> dict:
     if mcap and equity and fx:
         pb = round(mcap / (equity * fx), 2)
 
-    # PE = 市值 / (TTM净利 × 汇率)，净利从报告币种换算到交易币种（与 PB 同口径）
+    # PE = 市值 / (净利 × 汇率)，优先 TTM 净利；TTM 缺失（如部分 ADR 季度数据不全）时用年度净利兜底
     pe = None
-    if mcap and ni_ttm and ni_ttm != 0 and fx:
-        pe = round(mcap / (ni_ttm * fx), 2)
+    ni_for_pe = ni_ttm if ni_ttm else ni_ann
+    if mcap and ni_for_pe and ni_for_pe != 0 and fx:
+        pe = round(mcap / (ni_for_pe * fx), 2)
 
     return {"roe": roe, "pb": pb, "pe_ttm": pe, "_fx": fx}
 

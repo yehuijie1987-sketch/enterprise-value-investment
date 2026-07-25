@@ -117,8 +117,7 @@ def index():
     import json as _json
     html = PROTO.read_text(encoding="utf-8")
     companies = q("SELECT ticker, name FROM companies ORDER BY id")
-    facts = q("""SELECT c.ticker,c.name,c.group_name,c.report_currency,c.currency,f.*
-                 FROM current_facts f JOIN companies c ON c.id=f.company_id ORDER BY c.id""")
+    facts = _facts_with_chg()
     fins = {}
     for r in q("""SELECT c.ticker, fh.period, fh.revenue, fh.gross_margin, fh.operating_margin,
                          fh.net_margin, fh.roe FROM financial_history fh
@@ -240,13 +239,11 @@ def remove_company(ticker: str):
         conn.close()
 
 
-@app.get("/api/facts")
-def facts():
-    """全部公司的统一事实（看板主数据源），含日涨跌幅。"""
-    rows = q("""SELECT c.ticker,c.name,c.group_name,c.report_currency,c.id AS cid,f.*
+def _facts_with_chg():
+    """全部公司统一事实 + 日涨跌幅（看板主数据源，index 注入与 /api/facts 共用）。"""
+    rows = q("""SELECT c.ticker,c.name,c.group_name,c.market,c.report_currency,c.id AS cid,f.*
                 FROM current_facts f JOIN companies c ON c.id=f.company_id ORDER BY c.id""")
     for r in rows:
-        # 日涨跌幅：最近两个收盘价
         pc = q("""SELECT close FROM price_history WHERE company_id=?
                   ORDER BY date DESC LIMIT 2""", (r["cid"],))
         r.pop("cid", None)
@@ -257,9 +254,15 @@ def facts():
     return rows
 
 
+@app.get("/api/facts")
+def facts():
+    """全部公司的统一事实（看板主数据源），含日涨跌幅。"""
+    return _facts_with_chg()
+
+
 @app.get("/api/facts/{ticker}")
 def fact(ticker: str):
-    rows = q("""SELECT c.ticker,c.name,c.group_name,c.report_currency,f.*
+    rows = q("""SELECT c.ticker,c.name,c.group_name,c.market,c.report_currency,f.*
                 FROM current_facts f JOIN companies c ON c.id=f.company_id
                 WHERE c.ticker=?""", (ticker,))
     if not rows:
