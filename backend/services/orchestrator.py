@@ -20,21 +20,32 @@ try:
 except Exception:
     DDGS = None
 
-# V3.0/V3.1 分析框架路径（深度分析直连用）
-FRAMEWORK_PATHS = {
+# 分析框架：优先用仓库内置（可移植，随代码分发），兜底 ~/.codex/skills（本机开发）
+FRAMEWORK_DIR = Path(__file__).resolve().parent.parent / "frameworks"
+FRAMEWORK_FILES = {
+    "value_investment": "value_investment_V3.0.md",
+    "financial_trend": "financial_trend_V3.1.md",
+}
+_LEGACY_FRAMEWORK_PATHS = {
     "value_investment": Path.home() / ".codex/skills/value-investment-analyst/references/价值投资分析框架_V3.0_完整版.md",
     "financial_trend": Path.home() / ".codex/skills/financial-analyst/references/财报趋势深度解读_Prompt_V3.1.md",
 }
 
 
 def _load_framework(task_type):
-    """加载分析框架 markdown。"""
-    path = FRAMEWORK_PATHS.get(task_type)
-    try:
-        if path and path.exists():
-            return path.read_text(encoding="utf-8")
-    except Exception:
-        pass
+    """加载分析框架 markdown：优先仓库内置，兜底 ~/.codex/skills。"""
+    candidates = []
+    if task_type in FRAMEWORK_FILES:
+        candidates.append(FRAMEWORK_DIR / FRAMEWORK_FILES[task_type])
+    legacy = _LEGACY_FRAMEWORK_PATHS.get(task_type)
+    if legacy:
+        candidates.append(legacy)
+    for path in candidates:
+        try:
+            if path.exists():
+                return path.read_text(encoding="utf-8")
+        except Exception:
+            continue
     return ""
 
 
