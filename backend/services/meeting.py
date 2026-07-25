@@ -346,6 +346,9 @@ def approve_decision(meeting_id):
 
 def discard_decision(meeting_id):
     """丢弃会议决议，不回灌（反馈 5.8）。"""
+    meeting = get_meeting_meta(meeting_id)
+    if not meeting:
+        raise ValueError("meeting not found")
     conn = get_conn()
     conn.execute("UPDATE meetings SET decision_status='discarded' WHERE id=?", (meeting_id,))
     conn.commit()
