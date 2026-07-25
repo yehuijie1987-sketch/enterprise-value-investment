@@ -511,7 +511,7 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 .rc-meta{font-size:12px;color:var(--dim);text-align:right;white-space:nowrap}
 .rc-rating{font-size:12px;font-weight:700;padding:2px 8px;border-radius:5px}
 .rc-overlay{position:fixed;inset:0;z-index:120;background:rgba(6,8,12,.7);backdrop-filter:blur(6px);display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px;overflow-y:auto}
-.rc-modal{background:var(--panel-solid);border:1px solid var(--line-strong);border-radius:14px;max-width:760px;width:100%;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.rc-modal{background:var(--panel-solid);border:1px solid var(--line-strong);border-radius:14px;max-width:880px;width:100%;padding:22px 26px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .rc-m-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:6px}
 .rc-m-title{font-size:17px;font-weight:800;color:var(--text);line-height:1.4}
 .rc-m-close{background:none;border:none;color:var(--faint);font-size:20px;cursor:pointer;line-height:1}
@@ -528,6 +528,20 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 .rc-btn.approve{background:linear-gradient(135deg,#2ecc71,#1f9e5a);color:#04150b}
 .rc-btn.discard{background:var(--bg2);border:1px solid var(--line);color:var(--faint)}
 .rc-btn.download{background:var(--bg2);border:1px solid var(--line-strong);color:var(--text)}
+.rc-md-body{font-size:13.5px;line-height:1.78;color:var(--text)}
+.rc-md-h1{font-size:18px;font-weight:800;color:var(--text);margin:20px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.rc-md-h2{font-size:15.5px;font-weight:700;color:var(--gold);margin:16px 0 8px}
+.rc-md-h3{font-size:14px;font-weight:700;color:var(--text);margin:13px 0 6px}
+.rc-md-h4{font-size:13px;font-weight:700;color:var(--dim);margin:11px 0 5px}
+.rc-md-p{margin:8px 0}
+.rc-md-ul,.rc-md-ol{margin:8px 0;padding-left:22px}
+.rc-md-ul li,.rc-md-ol li{margin:4px 0}
+.rc-md-quote{border-left:3px solid var(--line-strong);padding:5px 13px;margin:10px 0;color:var(--dim);font-style:italic;background:var(--bg2);border-radius:0 6px 6px 0}
+.rc-md-table{border-collapse:collapse;margin:11px 0;font-size:12.5px;width:100%}
+.rc-md-table th,.rc-md-table td{border:1px solid var(--line);padding:6px 10px;text-align:left}
+.rc-md-table th{background:var(--bg2);font-weight:700}
+.rc-md-body code{background:var(--bg2);padding:1px 5px;border-radius:4px;font-family:var(--mono);font-size:12px}
+.rc-md-body strong{color:var(--text);font-weight:700}
 .transmit-grid{display:grid;grid-template-columns:1fr 322px;gap:16px;align-items:start}
 .chain{display:flex;flex-direction:column;max-width:680px}
 .chain-node{
@@ -1123,6 +1137,30 @@ function renderReports(){
       +'</div>';
   }).join('');
 }
+function rcRenderMarkdown(md){
+  if(!md) return '';
+  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const inline=s=>esc(s).replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/\*([^*]+)\*/g,'<em>$1</em>').replace(/`([^`]+)`/g,'<code>$1</code>');
+  const lines=md.split('\n'); let html='',i=0;
+  while(i<lines.length){
+    const s=lines[i].trim();
+    if(!s){ i++; continue; }
+    const hm=s.match(/^(#{1,6})\s+(.*)$/);
+    if(hm){ const lv=Math.min(hm[1].length,4); html+='<h'+lv+' class="rc-md-h'+lv+'">'+inline(hm[2])+'</h'+lv+'>'; i++; continue; }
+    if(s.startsWith('&gt; ')||s.startsWith('> ')){ html+='<blockquote class="rc-md-quote">'+inline(s.replace(/^(&gt;|>) /,''))+'</blockquote>'; i++; continue; }
+    if(s.startsWith('|')&&s.indexOf('|',1)>0){
+      let rows=[];
+      while(i<lines.length&&lines[i].trim().startsWith('|')){ rows.push(lines[i].trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim())); i++; }
+      rows=rows.filter(r=>!r.every(c=>/^[-: ]*$/.test(c)));
+      html+='<table class="rc-md-table">'+rows.map((r,idx)=>'<tr>'+r.map(c=>(idx===0?'<th>':'<td>')+inline(c)+(idx===0?'</th>':'</td>')).join('')+'</tr>').join('')+'</table>';
+      continue;
+    }
+    if(/^[-*+]\s+/.test(s)){ html+='<ul class="rc-md-ul">'; while(i<lines.length&&/^[-*+]\s+/.test(lines[i].trim())){ html+='<li>'+inline(lines[i].trim().replace(/^[-*+]\s+/,''))+'</li>'; i++; } html+='</ul>'; continue; }
+    if(/^\d+\.\s+/.test(s)){ html+='<ol class="rc-md-ol">'; while(i<lines.length&&/^\d+\.\s+/.test(lines[i].trim())){ html+='<li>'+inline(lines[i].trim().replace(/^\d+\.\s+/,''))+'</li>'; i++; } html+='</ol>'; continue; }
+    html+='<p class="rc-md-p">'+inline(s)+'</p>'; i++;
+  }
+  return html;
+}
 async function openReport(id){
   const ov=document.getElementById('rcOverlay'); const m=document.getElementById('rcModal');
   ov.style.display='flex'; m.innerHTML='<div style="color:var(--faint);padding:34px;text-align:center">加载中…</div>';
@@ -1152,16 +1190,25 @@ async function openReport(id){
   const actions= st==='pending'
     ? '<div class="rc-actions"><button class="rc-btn approve" onclick="approveReport('+r.id+')">✅ 确认回灌到看板</button><button class="rc-btn discard" onclick="discardReport('+r.id+')">❌ 丢弃</button>'+dl+'</div>'
     : '<div class="rc-actions">'+dl+'<span style="font-size:12px;color:var(--faint)">'+(st==='approved'?'（已回灌看板）':'（已丢弃，未回灌）')+'</span></div>';
+  // 报告原文（完整 Markdown 报告）优先展示
+  const md=(c.report_markdown||'').trim();
+  let bodyHtml;
+  if(md){
+    bodyHtml=(concl?'<div class="rc-sec"><div class="rc-sec-h">核心结论</div><div class="rc-concl">'+concl+'</div></div>':'')
+      +'<div class="rc-sec"><div class="rc-sec-h">📄 报告原文</div><div class="rc-md-body">'+rcRenderMarkdown(md)+'</div></div>';
+  }else{
+    bodyHtml=(concl?'<div class="rc-sec"><div class="rc-sec-h">核心结论</div><div class="rc-concl">'+concl+'</div></div>':'')
+      +kv
+      +(theses?'<div class="rc-sec"><div class="rc-sec-h">核心投资论点</div>'+theses+'</div>':'')
+      +(risks?'<div class="rc-sec"><div class="rc-sec-h">主要风险</div>'+risks+'</div>':'')
+      +(fcs?'<div class="rc-sec"><div class="rc-sec-h">可证伪条件（风控监控）</div>'+fcs+'</div>':'')
+      +(cats?'<div class="rc-sec"><div class="rc-sec-h">催化剂</div>'+cats+'</div>':'')
+      +((!concl&&!kv&&!theses&&!fcs&&!risks)?'<div style="color:var(--faint);font-size:13px;padding:18px 0">该报告无结构化内容（历史报告或未保存分析结果），可下载 DOCX 查看原文。</div>':'');
+  }
   m.innerHTML='<div class="rc-m-hd"><div><div class="rc-m-title">'+(r.title||'')+'</div>'
     +'<div style="font-size:12px;color:var(--faint);margin-top:6px">'+(r.company_name||'')+' · '+(r.ticker||'')+' · '+(RC_TYPE_NAME[r.report_type]||r.report_type||'')+' · '+(r.created_at||'').slice(0,16)+' · <span class="rc-badge '+st+'">'+(RC_STATUS_NAME[st]||st)+'</span></div></div>'
     +'<button class="rc-m-close" onclick="closeReport()">✕</button></div>'
-    +(concl?'<div class="rc-sec"><div class="rc-sec-h">核心结论</div><div class="rc-concl">'+concl+'</div></div>':'')
-    +kv
-    +(theses?'<div class="rc-sec"><div class="rc-sec-h">核心投资论点</div>'+theses+'</div>':'')
-    +(risks?'<div class="rc-sec"><div class="rc-sec-h">主要风险</div>'+risks+'</div>':'')
-    +(fcs?'<div class="rc-sec"><div class="rc-sec-h">可证伪条件（风控监控）</div>'+fcs+'</div>':'')
-    +(cats?'<div class="rc-sec"><div class="rc-sec-h">催化剂</div>'+cats+'</div>':'')
-    +((!concl&&!kv&&!theses&&!fcs&&!risks)?'<div style="color:var(--faint);font-size:13px;padding:18px 0">该报告无结构化内容（历史报告或未保存分析结果），可下载 DOCX 查看原文。</div>':'')
+    +bodyHtml
     +actions;
 }
 function closeReport(){ document.getElementById('rcOverlay').style.display='none'; }

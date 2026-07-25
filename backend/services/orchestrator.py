@@ -5,6 +5,7 @@
 这是 Phase 2 的核心——让"确认发起"真正调度智能体跑分析。
 """
 import json
+import re
 import shutil
 import subprocess
 import threading
@@ -90,17 +91,22 @@ def risk_analyze_direct(ticker):
 3. 可证伪条件：列出需监控的指标 + 触发阈值。
 4. 风控结论：风险等级 + 仓位约束建议。
 
-请调用工具查询最新风险因素和负面信息。研究充分后，只输出结构化 JSON（重点填 rating/main_risks/falsifiable_conditions/key_conclusion）：
+请调用工具查询最新风险因素和负面信息。研究充分后，按以下两部分格式输出最终回复：
+
+【第一部分·报告原文】撰写完整的风险评估报告（Markdown 格式），包含：一、压力测试（温和回调/中度危机/重度危机三情景详述及下行空间估算）；二、魔鬼代言人（5条尖锐反方论证 + 事前验尸）；三、可证伪条件台账（指标+阈值+检查频率）；四、风控结论与仓位约束建议。逐节充分论述。
+【第二部分·结构化结论】在报告最末尾用 ```json 代码块输出结构化结论（重点填 rating/main_risks/falsifiable_conditions/key_conclusion）：
 {schema_json}
-最终 JSON 直接作为最后回复输出，不要 markdown 标记。"""
+
+务必：先完整报告正文，再以 ```json 结论代码块收尾。"""
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     try:
         text = llm_client.chat_with_tools(messages, ANALYSIS_TOOLS, _execute_tool,
-                                          tier="strong", temperature=0.4, max_tokens=6000, max_iterations=10)
-        return _extract_json(text)
+                                          tier="strong", temperature=0.4, max_tokens=8000, max_iterations=10)
+        return _extract_report_and_json(text)
     except Exception as e:
         print(f"[风控] {ticker} tool calling 失败，回退单次搜索：{str(e)[:60]}")
-        return llm_client.chat_json(user, tier="strong", web_search=True, temperature=0.4, max_tokens=6000)
+        text = llm_client.chat(user, tier="strong", system=system, web_search=True, temperature=0.4, max_tokens=8000)
+        return _extract_report_and_json(text)
 
 
 def industry_handoff_direct(ticker):
@@ -114,17 +120,22 @@ def industry_handoff_direct(ticker):
 
 【任务】分析该公司所属产业：产业景气状态、公司在产业链中的位置、产业需求如何传导到该公司（方向/强度/时滞/路径）、当前瓶颈、关键产业指标、产业级核心判断与风险。
 
-请调用工具查询最新产业数据。研究充分后，只输出结构化 JSON：
+请调用工具查询最新产业数据。研究充分后，按以下两部分格式输出最终回复：
+
+【第一部分·报告原文】撰写完整的产业分析报告（Markdown 格式），包含：产业景气状态、产业链全景与该公司定位、需求传导机制（方向/强度/时滞/路径）、当前瓶颈、关键产业指标、产业级核心判断与风险。逐节充分论述。
+【第二部分·结构化结论】在报告最末尾用 ```json 代码块输出结构化交接结论：
 {schema_json}
-最终 JSON 直接作为最后回复输出，不要 markdown 标记。"""
+
+务必：先完整报告正文，再以 ```json 结论代码块收尾。"""
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     try:
         text = llm_client.chat_with_tools(messages, ANALYSIS_TOOLS, _execute_tool,
-                                          tier="strong", temperature=0.4, max_tokens=4000, max_iterations=10)
-        result = _extract_json(text)
+                                          tier="strong", temperature=0.4, max_tokens=6000, max_iterations=10)
+        result = _extract_report_and_json(text)
     except Exception as e:
         print(f"[产业] {ticker} tool calling 失败，回退单次搜索：{str(e)[:60]}")
-        result = llm_client.chat_json(user, tier="strong", web_search=True, temperature=0.4, max_tokens=4000)
+        text = llm_client.chat(user, tier="strong", system=system, web_search=True, temperature=0.4, max_tokens=6000)
+        result = _extract_report_and_json(text)
     result["ticker"] = ticker
     return result
 
@@ -217,13 +228,87 @@ def deep_analyze_with_tools(ticker, task_type):
 【已备数据】
 {ctx}
 
-请调用工具查询最新财报和市场数据，按框架完成完整分析。研究充分后，只输出结构化 JSON 结论（字段如下，尽量填全）：
+请调用工具查询最新财报和市场数据，按框架完成完整分析。研究充分后，按以下两部分格式输出最终回复（不要放在工具调用里）：
+
+【第一部分·报告原文】撰写完整的深度分析报告（Markdown 格式），严格遵循上述分析框架的各个章节，逐章展开充分、严谨的论述（包含数据、推理与判断），篇幅完整、不要省略章节。
+【第二部分·结构化结论】在报告正文的最末尾，单独用 ```json 代码块输出回灌用的结构化结论（字段如下，尽量填全，无法确定填 null，数组无内容填 []）：
 {schema_json}
-最终的 JSON 不要放在工具调用里，直接作为最后回复输出，不要 markdown 标记。"""
+
+务必：先完整报告正文，再以 ```json 结论代码块收尾。"""
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     text = llm_client.chat_with_tools(messages, ANALYSIS_TOOLS, _execute_tool,
-                                      tier="strong", temperature=0.3, max_tokens=8000, max_iterations=12)
-    return _extract_json(text)
+                                      tier="strong", temperature=0.3, max_tokens=10000, max_iterations=12)
+    return _extract_report_and_json(text)
+
+
+def _parse_json_loose(s):
+    """宽松解析 JSON：直接解析失败时尝试抓最外层配平花括号。"""
+    s = (s or "").strip()
+    try:
+        return json.loads(s)
+    except Exception:
+        start = s.find("{")
+        end = s.rfind("}")
+        if start != -1 and end > start:
+            try:
+                return json.loads(s[start:end + 1])
+            except Exception:
+                return None
+    return None
+
+
+def _extract_report_and_json(text):
+    """从模型回复中分离「报告原文(Markdown)」与「结构化结论(JSON)」。
+    约定：报告正文在前，末尾用 ```json 代码块输出 JSON 结论。
+    返回结构化结论 dict，并附带 report_markdown 字段（报告原文）。"""
+    text = (text or "").strip()
+    report_md = ""
+    result = None
+
+    # 1) 优先抓最后一个 ```json 代码块
+    idx = text.rfind("```json")
+    if idx != -1:
+        after = text[idx + len("```json"):]
+        close = after.find("```")
+        json_part = after[:close] if close != -1 else after
+        cand = _parse_json_loose(json_part)
+        if cand is not None:
+            result = cand
+            report_md = text[:idx].strip()
+
+    # 2) 回退：抓最后一对配平花括号，其余视为报告
+    if result is None:
+        end = text.rfind("}")
+        if end != -1:
+            depth = 0
+            start = -1
+            for i in range(end, -1, -1):
+                if text[i] == "}":
+                    depth += 1
+                elif text[i] == "{":
+                    depth -= 1
+                    if depth == 0:
+                        start = i
+                        break
+            if start != -1:
+                cand = _parse_json_loose(text[start:end + 1])
+                if cand is not None:
+                    result = cand
+                    report_md = text[:start].strip()
+
+    # 3) 最后回退：整段当 JSON 提取（无报告原文）
+    if result is None:
+        result = _extract_json(text)
+        report_md = ""
+
+    # 清理报告里残留的代码块标记 + 提示词结构标签
+    report_md = re.sub(r"```\w*\s*$", "", report_md).strip()
+    report_md = re.sub(r'^#{0,6}\s*【第一部分.报告原文】\s*$', '', report_md, flags=re.M)
+    report_md = re.sub(r'【第二部分.结构化结论】[^\n]*', '', report_md)
+    report_md = report_md.strip()
+    if isinstance(result, dict):
+        result["report_markdown"] = report_md
+    return result
 
 
 def _extract_json(text):
@@ -272,11 +357,15 @@ def deep_analyze_direct(ticker, task_type):
 
 请联网查询该公司最新财报、电话会议、股价与市场数据，按上述框架完成完整、严谨的分析。
 
-【输出要求】分析完成后，只输出一个结构化 JSON 结论（用于回灌系统），字段结构如下（尽量填全，无法确定填 null，数组无内容填 []）：
+【输出要求】分析完成后，按以下两部分格式输出：
+
+【第一部分·报告原文】撰写完整的深度分析报告（Markdown 格式），遵循上述框架各章节，逐章充分论述（含数据、推理与判断）。
+【第二部分·结构化结论】在报告最末尾用 ```json 代码块输出回灌用的结构化结论（字段如下，尽量填全，无法确定填 null，数组无内容填 []）：
 {schema_json}
 
-只输出这个合法 JSON，不要任何额外文字或 markdown 标记。"""
-    return llm_client.chat_json(prompt, tier="strong", web_search=True, temperature=0.3, max_tokens=8000)
+务必：先完整报告正文，再以 ```json 结论代码块收尾。"""
+    text = llm_client.chat(prompt, tier="strong", web_search=True, temperature=0.3, max_tokens=10000)
+    return _extract_report_and_json(text)
 
 
 
@@ -458,6 +547,54 @@ def start_analysis(ticker, task_type):
     return job_id
 
 
+def _docx_add_inline(paragraph, text):
+    """给段落添加带行内格式（**粗体** / *斜体* / `代码`）的文本。"""
+    pattern = re.compile(r'(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)')
+    pos = 0
+    for m in pattern.finditer(text):
+        if m.start() > pos:
+            paragraph.add_run(text[pos:m.start()])
+        tok = m.group(0)
+        if tok.startswith("**"):
+            paragraph.add_run(tok[2:-2]).bold = True
+        elif tok.startswith("`"):
+            r = paragraph.add_run(tok[1:-1]); r.font.name = "Courier New"
+        else:
+            paragraph.add_run(tok[1:-1]).italic = True
+        pos = m.end()
+    if pos < len(text):
+        paragraph.add_run(text[pos:])
+
+
+def _markdown_to_docx(doc, md):
+    """把 Markdown 报告原文转成 docx 内容（标题/列表/引用/表格/段落）。"""
+    for raw in md.split("\n"):
+        s = raw.strip()
+        if not s:
+            continue
+        if s.startswith("#### "):
+            doc.add_heading(s[5:], level=4)
+        elif s.startswith("### "):
+            doc.add_heading(s[4:], level=3)
+        elif s.startswith("## "):
+            doc.add_heading(s[3:], level=2)
+        elif s.startswith("# "):
+            doc.add_heading(s[2:], level=1)
+        elif s.startswith("> "):
+            p = doc.add_paragraph()
+            p.add_run(s[2:]).italic = True
+        elif re.match(r'^[-*+]\s+', s):
+            _docx_add_inline(doc.add_paragraph(style="List Bullet"), re.sub(r'^[-*+]\s+', '', s))
+        elif re.match(r'^\d+\.\s+', s):
+            _docx_add_inline(doc.add_paragraph(style="List Number"), re.sub(r'^\d+\.\s+', '', s))
+        elif s.startswith("|") and "|" in s[1:]:
+            if not re.match(r'^\|[\s:|-]+\|$', s):
+                cells = [c.strip() for c in s.strip("|").split("|")]
+                _docx_add_inline(doc.add_paragraph(), "  ｜  ".join(cells))
+        else:
+            _docx_add_inline(doc.add_paragraph(), s)
+
+
 def generate_report_docx(ctx, result):
     """用结构化结论程序化生成 DOCX 报告（兜底机制）。
     无论智能体是否生成报告，调用此函数保证每次分析都有一份可下载的 DOCX。"""
@@ -480,6 +617,20 @@ def generate_report_docx(ctx, result):
         meta.add_run(f"    置信度：{result.get('rating_confidence')}")
     if result.get("currency"):
         meta.add_run(f"    币种：{result.get('currency')}")
+
+    # 优先用报告原文（完整 Markdown 报告）生成 DOCX
+    report_md = (result.get("report_markdown") or "").strip()
+    if report_md:
+        _markdown_to_docx(doc, report_md)
+        doc.add_paragraph()
+        fr = doc.add_paragraph().add_run("本报告由企业价值投资分析台 AI 投资小组自动生成，仅供研究参考，不构成投资建议。")
+        fr.italic = True
+        report_type = TASK_CONFIG.get(task_type, {}).get("report_type", task_type or "analysis")
+        rel = f"reports/{ticker}_{report_type}_{_today()}.docx"
+        out = PROJECT_ROOT / rel
+        out.parent.mkdir(parents=True, exist_ok=True)
+        doc.save(str(out))
+        return rel
 
     def section(title):
         doc.add_heading(title, level=1)
