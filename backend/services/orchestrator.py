@@ -458,6 +458,133 @@ def start_analysis(ticker, task_type):
     return job_id
 
 
+def generate_report_docx(ctx, result):
+    """用结构化结论程序化生成 DOCX 报告（兜底机制）。
+    无论智能体是否生成报告，调用此函数保证每次分析都有一份可下载的 DOCX。"""
+    from docx import Document
+    from docx.shared import Pt
+
+    ticker = ctx.get("ticker") or result.get("ticker") or ""
+    name = ctx.get("name") or result.get("company_name") or ticker
+    task_type = ctx.get("task_type") or result.get("task_type") or ""
+    type_name = {"value_investment": "深度价值投资分析", "financial_trend": "财报趋势深度解读",
+                 "risk": "风险评估", "industry_handoff": "产业→公司交接"}.get(task_type, task_type or "分析")
+
+    doc = Document()
+    doc.add_heading(f"{name}（{ticker}）{type_name}报告", level=0)
+    meta = doc.add_paragraph()
+    meta.add_run(f"分析日期：{result.get('analyzed_at') or _today()}")
+    if result.get("rating"):
+        meta.add_run(f"    投资评级：{result.get('rating')}")
+    if result.get("rating_confidence"):
+        meta.add_run(f"    置信度：{result.get('rating_confidence')}")
+    if result.get("currency"):
+        meta.add_run(f"    币种：{result.get('currency')}")
+
+    def section(title):
+        doc.add_heading(title, level=1)
+
+    def para(text):
+        if text:
+            doc.add_paragraph(str(text))
+
+    def bullets(items):
+        for it in items or []:
+            if isinstance(it, str):
+                doc.add_paragraph(it, style="List Bullet")
+            elif isinstance(it, dict):
+                doc.add_paragraph(it.get("thesis") or it.get("risk") or it.get("text")
+                                  or json.dumps(it, ensure_ascii=False), style="List Bullet")
+
+    def kv(label, value, suffix=""):
+        if value is None or value == "":
+            return
+        p = doc.add_paragraph()
+        p.add_run(f"{label}：").bold = True
+        p.add_run(f"{value}{suffix}")
+
+    # 一、核心结论
+    concl = result.get("key_conclusion") or result.get("industry_thesis")
+    if concl:
+        section("一、核心结论")
+        para(concl)
+
+    if task_type == "industry_handoff":
+        section("二、产业→公司结构化交接")
+        for label, key in [("所属产业", "industry"), ("景气判断", "sentiment"), ("景气说明", "sentiment_detail"),
+                           ("产业链定位", "chain_position"), ("传导方向", "transmission_direction"),
+                           ("传导强度", "transmission_strength"), ("传导时滞", "transmission_lag"),
+                           ("传导路径", "transmission_path"), ("瓶颈", "bottleneck")]:
+            kv(label, result.get(key))
+        if result.get("key_indicators"):
+            section("关键产业指标")
+            ki = result.get("key_indicators")
+            bullets(ki if isinstance(ki, list) else [ki])
+        if result.get("industry_risks"):
+            section("产业风险")
+            ir = result.get("industry_risks")
+            bullets(ir if isinstance(ir, list) else [ir])
+    else:
+        # 二、估值结论
+        if any(result.get(k) is not None for k in ("intrinsic_value", "safety_margin", "prob_weighted_value", "value_low", "value_high", "wacc")):
+            section("二、估值结论")
+            kv("内在价值", result.get("intrinsic_value"))
+            kv("悲观情景价值", result.get("value_low"))
+            kv("乐观情景价值", result.get("value_high"))
+            kv("概率加权价值", result.get("prob_weighted_value"))
+            kv("安全边际", result.get("safety_margin"), "%")
+            kv("折现率 WACC", result.get("wacc"), "%")
+        if result.get("core_theses"):
+            section("三、核心投资论点")
+            bullets(result.get("core_theses"))
+        if result.get("main_risks"):
+            section("四、主要风险")
+            bullets(result.get("main_risks"))
+
+    # 可证伪条件
+    fcs = result.get("falsifiable_conditions")
+    if fcs:
+        section("可证伪条件（风控监控台账）")
+        for fc in fcs:
+            if isinstance(fc, dict):
+                txt = fc.get("condition", "")
+                extra = []
+                if fc.get("indicator"):
+                    extra.append(f"监控指标：{fc['indicator']}")
+                if fc.get("threshold"):
+                    extra.append(f"阈值：{fc['threshold']}")
+                if extra:
+                    txt += "（" + "，".join(extra) + "）"
+                if fc.get("check_frequency"):
+                    txt += f"［检查频率：{fc['check_frequency']}］"
+                doc.add_paragraph(txt, style="List Bullet")
+
+    # 催化剂
+    cats = result.get("catalysts")
+    if cats:
+        section("催化剂事件")
+        for ct in cats:
+            if isinstance(ct, dict) and ct.get("event"):
+                line = f"{ct.get('date', '')} · {ct['event']}"
+                if ct.get("direction"):
+                    line += f"（{ct['direction']}）"
+                doc.add_paragraph(line, style="List Bullet")
+
+    # 免责声明
+    doc.add_paragraph()
+    foot = doc.add_paragraph()
+    fr = foot.add_run("本报告由企业价值投资分析台 AI 投资小组自动生成，仅供研究参考，不构成投资建议。")
+    fr.italic = True
+    fr.font.size = Pt(9)
+
+    report_type = TASK_CONFIG.get(task_type, {}).get("report_type", task_type or "analysis")
+    rel = f"reports/{ticker}_{report_type}_{_today()}.docx"
+    out = PROJECT_ROOT / rel
+    out.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(str(out))
+    return rel
+
+
 def _run_job(ctx):
     """后台执行分析任务 → 解析结果 → 回灌。
     价值投资/财报趋势走直连 API（生产可用）；风险/产业交接暂用 codex exec。"""
@@ -482,6 +609,12 @@ def _run_job(ctx):
             result = industry_handoff_direct(ctx["ticker"])
         else:
             result = deep_analyze_direct(ctx["ticker"], ctx["task_type"])
+        # 强制生成可下载 DOCX 报告（智能体未生成时代码兜底，保证每次分析都有报告可下载）
+        if not result.get("report_path") or not (PROJECT_ROOT / str(result["report_path"])).exists():
+            try:
+                result["report_path"] = generate_report_docx(ctx, result)
+            except Exception as de:
+                print(f"[报告] {ctx['ticker']} DOCX 生成失败：{str(de)[:100]}")
         result_path.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
         # 报告中心：分析产出先登记为'待审阅'报告，不再自动回灌（用户审阅确认后再回灌）
         _index_report(conn, ctx, result, str(result_path))
