@@ -241,13 +241,9 @@ def ceo_speak(meeting_id, content):
     return get_messages(meeting_id)[-1]
 
 
-def close_meeting(meeting_id):
-    """主持人汇总讨论，生成结构化会议决议并回灌数据库。"""
-    history = _format_history(meeting_id)
-    meeting = get_meeting_meta(meeting_id)
-    result_file = RESULTS_DIR / f"meeting_{meeting_id}_summary.json"
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    prompt = f"""你是投资会议主持人。汇总以下讨论，形成结构化会议决议。
+def _build_decision_prompt(meeting):
+    history = _format_history(meeting["id"])
+    return f"""你是投资会议主持人。汇总以下讨论，形成结构化会议决议。
 
 【议题】{meeting['topic']}（{meeting['ticker']}）
 【完整讨论】
@@ -268,18 +264,27 @@ def close_meeting(meeting_id):
     ]
   }}
 }}"""
+
+
+def generate_decision(meeting_id):
+    """生成会议决议（存为待确认，不回灌、不结束会议，可多次生成）。对应反馈 5.7 + 5.8。"""
+    meeting = get_meeting_meta(meeting_id)
+    if not meeting:
+        raise ValueError("meeting not found")
     summary = "（总结生成失败）"
     decision = None
     try:
-        data = llm_client.chat_json(prompt, tier="strong", temperature=0.3)
+        data = llm_client.chat_json(_build_decision_prompt(meeting), tier="strong", temperature=0.3)
         summary = data.get("summary", summary)
         decision = data.get("decision")
     except Exception as e:
         summary = f"（总结失败：{str(e)[:60]}）"
-
-    _add_message(meeting_id, "moderator", f"【会议决议】{summary}")
-    # 回灌决策到数据库
-    _apply_decision(meeting_id, meeting["ticker"], decision, summary)
+    conn = get_conn()
+    conn.execute("UPDATE meetings SET summary=?, decision=?, decision_status='pending' WHERE id=?",
+                 (summary, json.dumps(decision, ensure_ascii=False) if decision else None, meeting_id))
+    conn.commit()
+    conn.close()
+    _add_message(meeting_id, "moderator", f"【会议决议·待确认】{summary}")
     return get_messages(meeting_id)[-1]
 
 
@@ -290,30 +295,24 @@ _ACTION_TO_LEVEL = {
 }
 
 
-def _apply_decision(meeting_id, ticker, decision, summary):
-    """把会议决议回灌数据库：公司状态 + 证伪条件 + 决议存档。"""
+def _apply_decision_to_company(meeting_id, ticker, decision):
+    """把会议决议回灌到公司：跟踪状态 + 仓位 + 论点 + 证伪条件。不改变会议状态。"""
     conn = get_conn()
     co = conn.execute("SELECT id FROM companies WHERE ticker=?", (ticker,)).fetchone()
-    # 决议存档到 meetings
-    conn.execute("UPDATE meetings SET phase='done', status='done', summary=?, decision=? WHERE id=?",
-                 (summary, json.dumps(decision, ensure_ascii=False) if decision else None, meeting_id))
     if not co or not decision:
         conn.commit(); conn.close()
         return
     cid = co["id"]
     action = (decision.get("action") or "").strip()
-    # 更新公司跟踪状态
     if action in _ACTION_TO_LEVEL:
         level, is_hold = _ACTION_TO_LEVEL[action]
         conn.execute("UPDATE companies SET tracking_level=?, is_holding=? WHERE id=?", (level, is_hold, cid))
-    # 更新建议仓位与论点摘要
     pos = decision.get("position_pct")
     if pos is not None:
         conn.execute("UPDATE companies SET position_pct=? WHERE id=?", (pos, cid))
     rationale = decision.get("rationale")
     if rationale:
         conn.execute("UPDATE companies SET thesis_summary=? WHERE id=?", (f"[会议决议·{action}] {rationale}", cid))
-    # 新的可证伪条件入 theses 表
     for nc in (decision.get("new_conditions") or []):
         if isinstance(nc, dict) and nc.get("condition"):
             conn.execute("""INSERT INTO theses
@@ -324,6 +323,40 @@ def _apply_decision(meeting_id, ticker, decision, summary):
     conn.commit()
     conn.close()
 
+
+def approve_decision(meeting_id):
+    """确认回灌会议决议到数据库（反馈 5.8：先看再回灌）。"""
+    meeting = get_meeting_meta(meeting_id)
+    if not meeting:
+        raise ValueError("meeting not found")
+    decision = None
+    if meeting.get("decision"):
+        try:
+            decision = json.loads(meeting["decision"])
+        except Exception:
+            decision = None
+    _apply_decision_to_company(meeting_id, meeting["ticker"], decision)
+    conn = get_conn()
+    conn.execute("UPDATE meetings SET decision_status='approved' WHERE id=?", (meeting_id,))
+    conn.commit()
+    conn.close()
+    _add_message(meeting_id, "moderator", "【决议已回灌】上述会议决议已写入公司跟踪状态与证伪台账。")
+    return get_messages(meeting_id)[-1]
+
+
+def discard_decision(meeting_id):
+    """丢弃会议决议，不回灌（反馈 5.8）。"""
+    conn = get_conn()
+    conn.execute("UPDATE meetings SET decision_status='discarded' WHERE id=?", (meeting_id,))
+    conn.commit()
+    conn.close()
+    _add_message(meeting_id, "moderator", "【决议已丢弃】上述决议未回灌系统。")
+    return get_messages(meeting_id)[-1]
+
+
+def close_meeting(meeting_id):
+    """正式会议流程兼容入口：生成待确认决议（不再自动回灌/结束）。"""
+    return generate_decision(meeting_id)
 
 # ══════════ 群聊模式（新）══════════════════════════
 # 用户发一条消息 → 四个智能体自动从各自专业视角回复，无需手动推进。
@@ -352,11 +385,14 @@ def group_respond(meeting_id, user_message):
 
     # 构建上下文
     company_ctx = _gather_company_context(ticker) if ticker else "（未指定公司，讨论市场/组合层面问题）"
-    history = _format_history(meeting_id)
 
     new_msgs = []
-    for role in SPEAKER_ORDER:
+    for idx, role in enumerate(SPEAKER_ORDER):
         focus = _ROLE_FOCUS[role]
+        history = _format_history(meeting_id)  # 每轮刷新：能看到前面同事本轮发言，才能碰撞
+        clash = ""
+        if idx > 0:
+            clash = "\n- 【观点碰撞·必须】本轮前面已有同事发言，你必须明确回应其中至少一个具体观点：要么点名赞同并补充论据，要么点名指出其漏洞/数据问题并反驳，不要泛泛而谈。"
         prompt = f"""你是一家价值投资机构的「{SPEAKER_NAMES[role]}」，正在参加投资小组群聊。
 
 【你的专业视角】{focus}
@@ -370,8 +406,7 @@ def group_respond(meeting_id, user_message):
 【CEO 刚说】{user_message}
 
 【要求】
-- 从你的专业角度回应 CEO 的问题/观点，给出有价值的分析
-- 如果你不同意其他智能体的观点，直接说
+- 从你的专业角度回应 CEO 的问题/观点，给出有价值的分析{clash}
 - 简洁有力，150-250字，不要废话
 - 直接说内容，不要写"作为XX分析师"之类的开头
 - 不要输出 JSON，直接输出你的发言文字"""
