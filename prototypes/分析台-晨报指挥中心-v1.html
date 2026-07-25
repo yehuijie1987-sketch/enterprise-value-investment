@@ -717,25 +717,33 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
     <div class="briefing-view" id="briefingView">
       <div class="panel briefing" style="animation-delay:.08s">
         <div class="panel-hd">
-          <div class="panel-title"><span class="tick"></span>今日晨报 · 自动生成</div>
-          <div class="meta">07:58 汇总完毕 · 4 份简报</div>
+          <div class="panel-title"><span class="tick"></span>每日投资晨报</div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="meta">覆盖被追踪企业 + 产业动态</div>
+            <button onclick="generateBriefing()" id="btnGenBriefing" style="background:linear-gradient(135deg,var(--gold),#a67c2e);color:#0a0d12;border:none;border-radius:8px;padding:7px 15px;font-size:12px;font-weight:700;cursor:pointer">↻ 更新晨报</button>
+          </div>
         </div>
+        <div id="briefingGenStatus" style="display:none;align-items:center;gap:9px;padding:10px 16px;font-size:12px;color:var(--gold)"><span class="job-spinner"></span> 正在生成晨报（联网采集被追踪企业与产业动态，约 2-3 分钟）…</div>
 
         <div class="ceocard" id="ceoCard"></div>
+        <div id="briefingNews"></div>
 
         <div style="margin:2px 16px 0;padding:15px 0 0;border-top:1px solid var(--line)">
           <div style="display:flex;align-items:center;justify-content:space-between">
             <div class="panel-title"><span class="tick" style="background:var(--gold)"></span>催化剂时间表 · 持续追踪</div>
-            <div class="meta">第9章 · 事件驱动提醒</div>
+            <div class="meta">事件驱动提醒</div>
           </div>
         </div>
         <div class="catalysts" id="catalysts"></div>
         <div id="reports"></div>
 
-        <div class="streamline">
-          <span class="thinking" style="--ac:var(--gold)"><i></i><i></i><i></i></span>
-          风控专员正在后台持续巡检 · 下次全量扫描 09:00 · 异动将即时推送
+        <div style="margin:14px 16px 0;padding:15px 0 0;border-top:1px solid var(--line)">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <div class="panel-title"><span class="tick" style="background:var(--dim)"></span>历史晨报</div>
+            <div class="meta" id="briefHistCount">—</div>
+          </div>
         </div>
+        <div id="briefHistList" style="padding:8px 14px 14px"></div>
       </div>
     </div>
 
@@ -1589,29 +1597,93 @@ const CATALYSTS=[
   note:'<span class="num">NT$280亿</span> 创历史新高 · <span class="num">+32% YoY</span>',res:'验证 AI 算力需求主线'},
 ];
 const IMP={key:['🔴 关键','st-key'],high:['🟠 重要','st-high'],mid:['⚪ 常规','st-mid']};
-function renderBriefing(){
-  const b=window.__INJECTED_BRIEFING__;
+async function renderBriefing(){
   const card=document.getElementById('ceoCard');
   if(!card) return;
-  if(!b){ card.innerHTML='<div class="label">CEO 摘要</div><h2>尚未生成今日晨报</h2><div class="summary">调用 <b>POST /api/briefing/generate</b> 生成晨报后刷新页面，或等待每日 07:00 自动生成。</div>'; return; }
-  const rb=b.role_briefs||{};
-  const names={risk:['风控专员','var(--risk)'],industry:['行业研究员','var(--industry)'],financial:['财务分析师','var(--financial)'],valuation:['估值分析师','var(--valuation)']};
-  let roleHtml='';
-  for(const k in names){ if(!rb[k]) continue;
-    roleHtml+='<div style="display:flex;gap:10px;padding:9px 0;border-top:1px solid rgba(212,168,83,.15)"><span style="color:'+names[k][1]+';font-weight:700;font-size:11px;flex-shrink:0;width:70px">'+names[k][0]+'</span><span style="font-size:12px;color:var(--dim);line-height:1.65">'+rb[k]+'</span></div>'; }
-  const mv=(b.movers||[]).slice(0,3).map(m=>m.ticker+' '+(m.chg>=0?'+':'')+m.chg+'%').join(' · ');
-  const nA=(b.alerts||[]).length, nC=(b.catalysts||[]).length;
-  const nc=b.data_status?b.data_status.company_count:'—';
+  let b=window.__INJECTED_BRIEFING__;
+  try{ const r=await fetch('/api/briefing/latest'); if(r.ok){ const lb=await r.json(); if(lb) b=lb; } }catch(e){}
+  const bc=(b&&b.content)?b.content:b;
+  if(!bc){ card.innerHTML='<div class="label">CEO 摘要</div><h2>尚未生成晨报</h2><div class="summary">点右上「↻ 更新晨报」生成今日晨报（联网采集被追踪企业与产业动态，约 2-3 分钟）。</div>'; renderBriefingNews(null); return; }
+  const priorities=(bc.priorities||[]).map(p=>'<div style="font-size:12.5px;color:var(--dim);line-height:1.7;padding:2px 0">• '+p+'</div>').join('');
+  const nA=(bc.alerts||[]).length, nC=(bc.catalysts||[]).length;
+  const nc=bc.data_status?bc.data_status.company_count:'—';
+  const nCompany=(bc.company_news||[]).length, nIndustry=(bc.industry_news||[]).length;
   card.innerHTML=
-    '<div class="label">CEO 摘要 · '+(b.generated_at||'')+'</div>'+
-    '<div class="summary" style="font-size:13.5px;line-height:1.9;margin-top:6px">'+b.ceo_summary+'</div>'+
-    (roleHtml?'<div style="margin-top:12px">'+roleHtml+'</div>':'')+
+    '<div class="label">CEO 摘要 · '+(bc.generated_at||'')+'</div>'+
+    '<div class="summary" style="font-size:13.5px;line-height:1.9;margin-top:6px">'+(bc.ceo_summary||'')+'</div>'+
+    (priorities?'<div style="margin-top:12px"><div style="font-size:11px;color:var(--gold);font-weight:700;margin-bottom:5px">📌 今日关注</div>'+priorities+'</div>':'')+
     '<div class="ceo-stats">'+
       '<div class="ceo-stat"><div class="v">'+nc+'</div><div class="k">监控公司</div></div>'+
+      '<div class="ceo-stat"><div class="v">'+nCompany+'</div><div class="k">企业动态</div></div>'+
+      '<div class="ceo-stat"><div class="v">'+nIndustry+'</div><div class="k">产业动态</div></div>'+
       '<div class="ceo-stat"><div class="v" style="color:'+(nA>0?'var(--risk)':'var(--down)')+'">'+nA+'</div><div class="k">预警</div></div>'+
       '<div class="ceo-stat"><div class="v g">'+nC+'</div><div class="k">催化剂</div></div>'+
-      '<div class="ceo-stat"><div class="v" style="font-size:11px">'+mv+'</div><div class="k">异动 Top3</div></div>'+
     '</div>';
+  renderBriefingNews(bc);
+}
+function renderBriefingNews(bc){
+  const box=document.getElementById('briefingNews');
+  if(!box) return;
+  if(!bc){ box.innerHTML=''; return; }
+  const impactColor={'利好':'var(--down)','利空':'var(--risk)','中性':'var(--dim)'};
+  const newsCard=(n,title)=>'<div style="border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin-bottom:9px;background:var(--panel-solid)">'+
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-weight:700;font-size:13px">'+title+'</span>'+
+    '<span style="font-size:11px;color:'+(impactColor[n.impact]||'var(--dim)')+';font-weight:700;flex-shrink:0">'+(n.impact||'')+'</span></div>'+
+    (n.headline?'<div style="font-size:12.5px;color:var(--text);margin-top:5px;font-weight:600">'+n.headline+'</div>':'')+
+    (n.summary?'<div style="font-size:12px;color:var(--dim);margin-top:4px;line-height:1.6">'+n.summary+'</div>':'')+
+    (n.analysis?'<div style="font-size:11.5px;color:var(--faint);margin-top:5px">研判：'+n.analysis+'</div>':'')+'</div>';
+  const cn=bc.company_news||[], inn=bc.industry_news||[];
+  let html='';
+  if(cn.length){
+    html+='<div style="margin:14px 16px 0"><div class="panel-title"><span class="tick" style="background:var(--financial)"></span>被追踪企业动态</div></div><div style="padding:8px 16px 0">'+cn.map(n=>newsCard(n,n.name||n.ticker)).join('')+'</div>';
+  }
+  if(inn.length){
+    html+='<div style="margin:14px 16px 0"><div class="panel-title"><span class="tick" style="background:var(--industry)"></span>产业动态</div></div><div style="padding:8px 16px 0">'+inn.map(n=>newsCard(n,n.industry||'产业')).join('')+'</div>';
+  }
+  if(!cn.length&&!inn.length){
+    html+='<div style="padding:14px 16px;color:var(--faint);font-size:12px">本次晨报未采集到企业/产业动态（可稍后重试更新）。</div>';
+  }
+  box.innerHTML=html;
+}
+let briefingTimer=null;
+async function generateBriefing(){
+  const btn=document.getElementById('btnGenBriefing');
+  const status=document.getElementById('briefingGenStatus');
+  btn.disabled=true; btn.textContent='生成中…'; btn.style.opacity='.6';
+  status.style.display='flex';
+  try{ await fetch('/api/briefing/generate?use_agent=true',{method:'POST'}); }catch(e){}
+  if(briefingTimer) clearInterval(briefingTimer);
+  briefingTimer=setInterval(async()=>{
+    try{
+      const s=await (await fetch('/api/briefing/status')).json();
+      if(!s.running){
+        clearInterval(briefingTimer); briefingTimer=null;
+        btn.disabled=false; btn.textContent='↻ 更新晨报'; btn.style.opacity='1';
+        status.style.display='none';
+        window.__INJECTED_BRIEFING__=null;
+        renderBriefing(); loadBriefingHistory(); renderCatalysts();
+        showToast('✅ 晨报已更新');
+      }
+    }catch(e){}
+  },3000);
+}
+async function loadBriefingHistory(){
+  const box=document.getElementById('briefHistList');
+  if(!box) return;
+  try{
+    const d=await (await fetch('/api/briefing/history')).json();
+    if(!Array.isArray(d)||!d.length){ box.innerHTML='<div style="font-size:12px;color:var(--faint);padding:6px 2px">暂无历史晨报</div>'; document.getElementById('briefHistCount').textContent='0 份'; return; }
+    document.getElementById('briefHistCount').textContent=d.length+' 份';
+    box.innerHTML=d.map(b=>'<div class="mh-item" onclick="viewBriefing('+b.id+')"><div class="mh-top"><span class="mh-topic">'+(b.title||'晨报')+'</span><span class="mh-act" style="color:var(--dim)">'+(b.created_at||'').slice(5,16)+'</span></div></div>').join('');
+  }catch(e){ box.innerHTML='<div style="font-size:12px;color:var(--faint)">加载失败</div>'; }
+}
+async function viewBriefing(id){
+  try{
+    const b=await (await fetch('/api/briefing/'+id)).json();
+    window.__INJECTED_BRIEFING__=b;
+    renderBriefing();
+    showToast('已加载历史晨报');
+  }catch(e){ showToast('加载失败'); }
 }
 function renderCatalysts(){
   const b=window.__INJECTED_BRIEFING__;
@@ -2053,7 +2125,7 @@ async function openMeeting(mid){
   if(d.status==='done') document.getElementById('btnClose').disabled=true;
 }
 
-renderTicker(); renderAgents(); renderBriefing(); renderCatalysts(); renderReports(); renderHoldings(); liveTick();
+renderTicker(); renderAgents(); renderBriefing(); renderCatalysts(); renderReports(); renderHoldings(); loadBriefingHistory(); liveTick();
 </script>
 
 <!-- ═══ ADD COMPANY MODAL ═══ -->

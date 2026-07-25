@@ -48,15 +48,6 @@ def _do_refresh(source="scheduled"):
 scheduler = BackgroundScheduler()
 scheduler.add_job(_do_refresh, "cron", hour=REFRESH_HOUR, minute=REFRESH_MINUTE, id="daily_refresh")
 
-# 每日 07:00 自动生成晨报（在 06:00 数据刷新之后）
-BRIEFING_HOUR, BRIEFING_MINUTE = 7, 0
-def _generate_briefing_scheduled():
-    try:
-        briefing.generate(use_agent=True)
-    except Exception as e:
-        print(f"[晨报] 生成失败: {e}")
-scheduler.add_job(_generate_briefing_scheduled, "cron", hour=BRIEFING_HOUR, minute=BRIEFING_MINUTE, id="daily_briefing")
-
 # 每日 06:30 财报季自动触发分析（在 06:00 数据刷新后）
 AUTO_TRIGGER_HOUR, AUTO_TRIGGER_MINUTE = 6, 30
 def _auto_trigger_scheduled():
@@ -67,14 +58,6 @@ def _auto_trigger_scheduled():
     except Exception as e:
         print(f"[自动触发] 失败: {e}")
 scheduler.add_job(_auto_trigger_scheduled, "cron", hour=AUTO_TRIGGER_HOUR, minute=AUTO_TRIGGER_MINUTE, id="auto_earnings")
-
-# 每周日 20:00 生成周报
-def _generate_weekly_scheduled():
-    try:
-        briefing.generate_weekly(use_agent=True)
-    except Exception as e:
-        print(f"[周报] 生成失败: {e}")
-scheduler.add_job(_generate_weekly_scheduled, "cron", day_of_week="sun", hour=20, minute=0, id="weekly_report")
 
 @app.on_event("startup")
 def _startup():
@@ -394,7 +377,22 @@ def latest_briefing():
     """最新晨报。"""
     b = briefing.latest()
     if not b:
-        raise HTTPException(404, "尚无晨报，请先 POST /api/briefing/generate")
+        raise HTTPException(404, "尚无晨报，请先点「更新晨报」生成")
+    return b
+
+
+@app.get("/api/briefing/history")
+def briefing_history(limit: int = 30):
+    """历史晨报列表（最新在前）。反馈 6.4：历史晨报可查。"""
+    return briefing.list_briefings(limit=limit)
+
+
+@app.get("/api/briefing/{briefing_id}")
+def briefing_detail(briefing_id: int):
+    """按 id 取一份历史晨报（含完整内容）。"""
+    b = briefing.get_briefing(briefing_id)
+    if not b:
+        raise HTTPException(404, "晨报不存在")
     return b
 
 
@@ -528,20 +526,7 @@ def auto_trigger():
 
 
 # ══════════ 周报 ══════════
-@app.post("/api/weekly/generate")
-def generate_weekly(use_agent: bool = True):
-    """手动生成周报。"""
-    b = briefing.generate_weekly(use_agent=use_agent)
-    return {"status": "ok", "date": b["date"], "generated_at": b["generated_at"]}
 
-
-@app.get("/api/weekly/latest")
-def latest_weekly():
-    """最新周报。"""
-    b = briefing.latest_weekly()
-    if not b:
-        raise HTTPException(404, "尚无周报，请先 POST /api/weekly/generate")
-    return b
 
 
 # ══════════ 群聊模式（新）══════════════════════════

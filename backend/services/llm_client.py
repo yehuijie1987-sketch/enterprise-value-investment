@@ -97,10 +97,10 @@ def chat(prompt, tier="fast", system=None, temperature=0.7, max_tokens=2000, web
             raise
 
 
-def chat_json(prompt, tier="fast", system=None, temperature=0.3, web_search=False, max_tokens=4000):
+def chat_json(prompt, tier="fast", system=None, temperature=0.3, web_search=False, max_tokens=4000, timeout=300):
     """直连 LLM，要求返回 JSON，解析后返回 dict。"""
     sys_msg = (system or "") + "\n\n请只输出合法 JSON，不要任何额外文字或 markdown 代码块标记。"
-    text = chat(prompt, tier=tier, system=sys_msg, temperature=temperature, web_search=web_search, max_tokens=max_tokens)
+    text = chat(prompt, tier=tier, system=sys_msg, temperature=temperature, web_search=web_search, max_tokens=max_tokens, timeout=timeout)
     # 清理可能的 markdown 代码块标记
     text = text.strip()
     if text.startswith("```"):
