@@ -39,6 +39,122 @@ def _load_framework(task_type):
     return ""
 
 
+def _fetch_rich_data(ticker):
+    """从 yfinance 实时拉取深度分析所需的完整真实数据（5季利润表/资产负债/现金流/分析师目标价/机构评级）。
+    每项独立容错，单项失败不影响整体。返回格式化文本，供智能体写出数据扎实的报告。"""
+    import yfinance as yf
+    lines = []
+    try:
+        t = yf.Ticker(ticker)
+    except Exception as e:
+        return f"（yfinance 连接失败：{str(e)[:60]}）"
+
+    def val(df, key, col=0):
+        try:
+            if df is not None and key in df.index:
+                v = df.iloc[df.index.get_loc(key), col]
+                if v is not None and str(v) not in ("nan", "None", ""):
+                    return float(v)
+        except Exception:
+            pass
+        return None
+
+    def yi(v):
+        return f"{v/1e8:.1f}亿" if v is not None else "—"
+
+    # 1. 市场数据（52周区间/市值）
+    try:
+        fi = t.fast_info
+        lp = getattr(fi, "last_price", None); lo = getattr(fi, "year_low", None)
+        hi = getattr(fi, "year_high", None); mc = getattr(fi, "market_cap", None)
+        if lp:
+            mc_s = (f"{mc/1e12:.2f}万亿" if mc and mc > 1e12 else (f"{mc/1e9:.0f}B" if mc else "—"))
+            lines.append(f"【市场数据】现价 {lp:.2f} ｜ 52周区间 {lo:.2f}–{hi:.2f} ｜ 市值 {mc_s}")
+    except Exception:
+        pass
+
+    # 2. 完整季度利润表（最近5季）
+    try:
+        qi = t.quarterly_income_stmt
+        if qi is not None and not qi.empty:
+            n = min(5, qi.shape[1])
+            dates = [str(qi.columns[i])[:10] for i in range(n)]
+            lines.append(f"【季度利润表 · 最近{n}季（金额单位：亿；EPS：元）】")
+            lines.append("  指标 \\ 季度 | " + " | ".join(dates))
+            for label, key, div in [("营业收入", "Total Revenue", 1e8), ("毛利", "Gross Profit", 1e8),
+                                    ("营业利润", "Operating Income", 1e8), ("净利润", "Net Income", 1e8),
+                                    ("摊薄EPS", "Diluted EPS", 1)]:
+                if key in qi.index:
+                    vals = []
+                    for i in range(n):
+                        v = val(qi, key, i)
+                        vals.append(f"{v/div:.1f}" if v is not None else "—")
+                    lines.append(f"  {label} | " + " | ".join(vals))
+            # 毛利率/净利率
+            if "Total Revenue" in qi.index and "Gross Profit" in qi.index:
+                gm, nm = [], []
+                for i in range(n):
+                    rev = val(qi, "Total Revenue", i); gp = val(qi, "Gross Profit", i); ni = val(qi, "Net Income", i)
+                    gm.append(f"{gp/rev*100:.1f}%" if (rev and gp is not None) else "—")
+                    nm.append(f"{ni/rev*100:.1f}%" if (rev and ni is not None) else "—")
+                lines.append(f"  毛利率 | " + " | ".join(gm))
+                lines.append(f"  净利率 | " + " | ".join(nm))
+    except Exception as e:
+        lines.append(f"（利润表获取失败：{str(e)[:50]}）")
+
+    # 3. 资产负债表（最新季）
+    try:
+        qb = t.quarterly_balance_sheet
+        if qb is not None and not qb.empty:
+            cash = val(qb, "Cash And Cash Equivalents")
+            if cash is None:
+                cash = val(qb, "Cash Cash Equivalents And Short Term Investments")
+            debt = val(qb, "Total Debt"); eq = val(qb, "Stockholders Equity"); assets = val(qb, "Total Assets")
+            net = (cash - debt) if (cash is not None and debt is not None) else None
+            lines.append(f"【资产负债表 · 最新季】现金 {yi(cash)} ｜ 总债务 {yi(debt)} ｜ 净现金 {yi(net)} ｜ 股东权益 {yi(eq)} ｜ 总资产 {yi(assets)}")
+    except Exception as e:
+        lines.append(f"（资产负债表获取失败：{str(e)[:50]}）")
+
+    # 4. 现金流（近4季合计≈TTM）
+    try:
+        qc = t.quarterly_cashflow
+        if qc is not None and not qc.empty:
+            n = min(4, qc.shape[1])
+            def sumn(key):
+                if key not in qc.index:
+                    return None
+                s = 0.0; cnt = 0
+                for i in range(n):
+                    v = val(qc, key, i)
+                    if v is not None:
+                        s += v; cnt += 1
+                return s if cnt > 0 else None
+            ocf = sumn("Operating Cash Flow"); capex = sumn("Capital Expenditure"); fcf = sumn("Free Cash Flow")
+            buy = sumn("Repurchase Of Capital Stock"); div = sumn("Cash Dividends Paid")
+            lines.append(f"【现金流 · 近4季合计≈TTM】经营现金流 {yi(ocf)} ｜ 资本开支 {yi(capex)} ｜ 自由现金流 {yi(fcf)} ｜ 回购 {yi(buy)} ｜ 分红 {yi(div)}")
+    except Exception as e:
+        lines.append(f"（现金流获取失败：{str(e)[:50]}）")
+
+    # 5. 分析师目标价
+    try:
+        apt = t.analyst_price_targets
+        if apt and apt.get("mean"):
+            lines.append(f"【分析师目标价】均值 {apt.get('mean'):.1f} ｜ 中位 {apt.get('median'):.1f} ｜ 区间 {apt.get('low'):.1f}–{apt.get('high'):.1f} ｜ 现价 {apt.get('current'):.1f}")
+    except Exception:
+        pass
+
+    # 6. 机构评级分布
+    try:
+        rec = t.recommendations
+        if rec is not None and not rec.empty:
+            r = rec.iloc[-1]
+            lines.append(f"【机构评级分布 · 最新】强烈买入 {int(r.get('strongBuy',0))} ｜ 买入 {int(r.get('buy',0))} ｜ 持有 {int(r.get('hold',0))} ｜ 卖出 {int(r.get('sell',0))} ｜ 强烈卖出 {int(r.get('strongSell',0))}")
+    except Exception:
+        pass
+
+    return "\n".join(lines) if lines else ""
+
+
 def _gather_company_context_full(ticker):
     """深度分析用的公司上下文（含近四季财务）。"""
     conn = get_conn()
@@ -59,6 +175,14 @@ def _gather_company_context_full(ticker):
         lines.append("近四季：" + "；".join(f"{r['period']}营收{round(r['revenue']/1e8,1) if r['revenue'] else '?'}亿/毛利{r['gross_margin']}%/净利{r['net_margin']}%" for r in fins))
     if ind:
         lines.append(f"产业：{ind['industry']}（景气{ind['sentiment']}）| 传导{ind['transmission_direction']}/{ind['transmission_strength']} | 瓶颈：{ind['bottleneck']}")
+    # 实时拉取 yfinance 完整财务数据（真实值，报告应优先引用这些具体数字）
+    try:
+        rich = _fetch_rich_data(ticker)
+        if rich:
+            lines.append("── 以下为 yfinance 实时拉取的完整财务数据（真实值，撰写报告请优先引用这些具体数字，避免笼统估算）──")
+            lines.append(rich)
+    except Exception as e:
+        print(f"[数据] {ticker} yfinance 补充数据失败：{str(e)[:60]}")
     return "\n".join(lines), co['name']
 
 
@@ -93,7 +217,7 @@ def risk_analyze_direct(ticker):
 
 请调用工具查询最新风险因素和负面信息。研究充分后，按以下两部分格式输出最终回复：
 
-【第一部分·报告原文】撰写完整的风险评估报告（Markdown 格式），包含：一、压力测试（温和回调/中度危机/重度危机三情景详述及下行空间估算）；二、魔鬼代言人（5条尖锐反方论证 + 事前验尸）；三、可证伪条件台账（指标+阈值+检查频率）；四、风控结论与仓位约束建议。逐节充分论述。
+【第一部分·报告原文】撰写一份数据扎实、论述深入的完整风险评估报告（Markdown 格式），目标 6000 汉字以上，包含：一、压力测试（温和回调/中度危机/重度危机三情景，结合真实估值数据详述各情景下行空间）；二、魔鬼代言人（5条尖锐反方论证 + 事前验尸）；三、可证伪条件台账（指标+阈值+检查频率）；四、风控结论与仓位约束建议。要求：优先引用上方 yfinance 真实财务数据（估值/现金流/债务/盈利能力）支撑风险判断；引用外部信息标注来源；多用表格；逐节充分论述，拒绝套话。
 【第二部分·结构化结论】在报告最末尾用 ```json 代码块输出结构化结论（重点填 rating/main_risks/falsifiable_conditions/key_conclusion）：
 {schema_json}
 
@@ -101,11 +225,11 @@ def risk_analyze_direct(ticker):
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     try:
         text = llm_client.chat_with_tools(messages, ANALYSIS_TOOLS, _execute_tool,
-                                          tier="strong", temperature=0.4, max_tokens=8000, max_iterations=10)
+                                          tier="strong", temperature=0.4, max_tokens=12000, max_iterations=10)
         return _extract_report_and_json(text)
     except Exception as e:
         print(f"[风控] {ticker} tool calling 失败，回退单次搜索：{str(e)[:60]}")
-        text = llm_client.chat(user, tier="strong", system=system, web_search=True, temperature=0.4, max_tokens=8000)
+        text = llm_client.chat(user, tier="strong", system=system, web_search=True, temperature=0.4, max_tokens=12000)
         return _extract_report_and_json(text)
 
 
@@ -122,7 +246,7 @@ def industry_handoff_direct(ticker):
 
 请调用工具查询最新产业数据。研究充分后，按以下两部分格式输出最终回复：
 
-【第一部分·报告原文】撰写完整的产业分析报告（Markdown 格式），包含：产业景气状态、产业链全景与该公司定位、需求传导机制（方向/强度/时滞/路径）、当前瓶颈、关键产业指标、产业级核心判断与风险。逐节充分论述。
+【第一部分·报告原文】撰写一份数据扎实、论述深入的完整产业分析报告（Markdown 格式），目标 5000 汉字以上，包含：产业景气状态、产业链全景与该公司定位、需求传导机制（方向/强度/时滞/路径）、当前瓶颈、关键产业指标、产业级核心判断与风险。要求：引用具体产业数据（市场规模/增速/份额/供需）并标注来源；多用表格呈现产业链与竞争格局；逐节充分论述，判断犀利。
 【第二部分·结构化结论】在报告最末尾用 ```json 代码块输出结构化交接结论：
 {schema_json}
 
@@ -130,11 +254,11 @@ def industry_handoff_direct(ticker):
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     try:
         text = llm_client.chat_with_tools(messages, ANALYSIS_TOOLS, _execute_tool,
-                                          tier="strong", temperature=0.4, max_tokens=6000, max_iterations=10)
+                                          tier="strong", temperature=0.4, max_tokens=10000, max_iterations=10)
         result = _extract_report_and_json(text)
     except Exception as e:
         print(f"[产业] {ticker} tool calling 失败，回退单次搜索：{str(e)[:60]}")
-        text = llm_client.chat(user, tier="strong", system=system, web_search=True, temperature=0.4, max_tokens=6000)
+        text = llm_client.chat(user, tier="strong", system=system, web_search=True, temperature=0.4, max_tokens=10000)
         result = _extract_report_and_json(text)
     result["ticker"] = ticker
     return result
@@ -230,14 +354,14 @@ def deep_analyze_with_tools(ticker, task_type):
 
 请调用工具查询最新财报和市场数据，按框架完成完整分析。研究充分后，按以下两部分格式输出最终回复（不要放在工具调用里）：
 
-【第一部分·报告原文】撰写完整的深度分析报告（Markdown 格式），严格遵循上述分析框架的各个章节，逐章展开充分、严谨的论述（包含数据、推理与判断），篇幅完整、不要省略章节。
+【第一部分·报告原文】撰写一份数据扎实、论述深入的完整研究报告（Markdown 格式），严格遵循上述分析框架的各个章节，逐章充分展开。硬性要求：\n（1）篇幅充实：目标 9000 汉字以上的深度报告，每章都要有实质性论述（数据+推理+判断），不得一笔带过或省略章节。\n（2）数据具体：优先引用上方系统提供的"yfinance 实时完整财务数据"中的真实数字（具体季度营收/毛利/净利/EPS/现金流/资产负债/分析师目标价/机构评级/52周区间），用具体数据支撑论点；有真实数据时杜绝"约/估算"式笼统表述。\n（3）标注来源：引用外部信息（机构预测/新闻/财报口径）时标注来源与日期，如"（来源：XX机构，2026-XX）"；系统财务库数据可标注"（系统财务数据）"。\n（4）多用表格：关键比率速览表（置于报告开头）、财务趋势、竞争对标、护城河检验、三情景估值等以表格呈现。\n（5）判断犀利：预期差分析、魔鬼代言人、周期定位、护城河评估要给出独立、尖锐、针对该公司的具体判断，拒绝套话与万金油结论。\n（6）诚实标注：确实无法获取的数据明确写"未获取/无法验证"，绝不虚构数字。
 【第二部分·结构化结论】在报告正文的最末尾，单独用 ```json 代码块输出回灌用的结构化结论（字段如下，尽量填全，无法确定填 null，数组无内容填 []）：
 {schema_json}
 
 务必：先完整报告正文，再以 ```json 结论代码块收尾。"""
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     text = llm_client.chat_with_tools(messages, ANALYSIS_TOOLS, _execute_tool,
-                                      tier="strong", temperature=0.3, max_tokens=10000, max_iterations=12)
+                                      tier="strong", temperature=0.3, max_tokens=16000, max_iterations=12)
     return _extract_report_and_json(text)
 
 
@@ -359,12 +483,12 @@ def deep_analyze_direct(ticker, task_type):
 
 【输出要求】分析完成后，按以下两部分格式输出：
 
-【第一部分·报告原文】撰写完整的深度分析报告（Markdown 格式），遵循上述框架各章节，逐章充分论述（含数据、推理与判断）。
+【第一部分·报告原文】撰写一份数据扎实、论述深入的完整研究报告（Markdown 格式），目标 9000 汉字以上，遵循上述框架各章节逐章充分论述。优先引用上方 yfinance 真实财务数据支撑论点；引用外部信息标注来源；多用表格；判断犀利，拒绝套话；无法获取的数据标注"未获取"，绝不虚构。
 【第二部分·结构化结论】在报告最末尾用 ```json 代码块输出回灌用的结构化结论（字段如下，尽量填全，无法确定填 null，数组无内容填 []）：
 {schema_json}
 
 务必：先完整报告正文，再以 ```json 结论代码块收尾。"""
-    text = llm_client.chat(prompt, tier="strong", web_search=True, temperature=0.3, max_tokens=10000)
+    text = llm_client.chat(prompt, tier="strong", web_search=True, temperature=0.3, max_tokens=16000)
     return _extract_report_and_json(text)
 
 
