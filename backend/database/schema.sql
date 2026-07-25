@@ -223,6 +223,7 @@ CREATE TABLE IF NOT EXISTS meetings (
     status     TEXT DEFAULT 'active',   -- active/done
     summary    TEXT,
     decision   TEXT,
+    decision_status TEXT,        -- pending待确认/approved已回灌/discarded已丢弃（反馈5.8）
     created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE TABLE IF NOT EXISTS meeting_messages (

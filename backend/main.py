@@ -569,12 +569,11 @@ def chat_send(req: ChatSendReq):
 
 @app.post("/api/chat/{meeting_id}/close")
 def chat_close(meeting_id: str):
-    """结束群聊，生成会议决议并回灌系统。"""
+    """生成会议决议（待确认状态，不回灌；可多次生成）。反馈 5.7 + 5.8。"""
     meta = meeting.get_meeting_meta(meeting_id)
     if not meta:
         raise HTTPException(404, "meeting not found")
-    result = meeting.close_meeting(meeting_id)
-    # 重新读取完整会议数据（含 decision JSON）
+    result = meeting.generate_decision(meeting_id)
     updated = meeting.get_meeting_meta(meeting_id)
     decision = None
     if updated and updated.get("decision"):
@@ -585,7 +584,28 @@ def chat_close(meeting_id: str):
             pass
     return {"status": "ok", "meeting_id": meeting_id,
             "summary": result.get("content", ""),
-            "decision": decision}
+            "decision": decision,
+            "decision_status": (updated or {}).get("decision_status")}
+
+
+@app.post("/api/meeting/{meeting_id}/approve-decision")
+def approve_meeting_decision(meeting_id: str):
+    """确认回灌会议决议到数据库（反馈 5.8：先看决议再回灌）。"""
+    try:
+        msg = meeting.approve_decision(meeting_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    return {"status": "approved", "meeting_id": meeting_id, "message": msg.get("content", "")}
+
+
+@app.post("/api/meeting/{meeting_id}/discard-decision")
+def discard_meeting_decision(meeting_id: str):
+    """丢弃会议决议，不回灌（反馈 5.8）。"""
+    try:
+        msg = meeting.discard_decision(meeting_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    return {"status": "discarded", "meeting_id": meeting_id, "message": msg.get("content", "")}
 
 
 # ══════════ 智能体群聊会议 ══════════

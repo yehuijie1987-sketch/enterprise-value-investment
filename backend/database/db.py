@@ -31,6 +31,10 @@ def migrate(db_path: Path = DB_PATH) -> None:
         for name, typ in additions:
             if name not in cols:
                 conn.execute(f"ALTER TABLE reports ADD COLUMN {name} {typ}")
+        # meetings 表：决议审阅状态（反馈5.8 先看再回灌）
+        mcols = {r["name"] for r in conn.execute("PRAGMA table_info(meetings)")}
+        if "decision_status" not in mcols:
+            conn.execute("ALTER TABLE meetings ADD COLUMN decision_status TEXT")
         conn.commit()
     finally:
         conn.close()

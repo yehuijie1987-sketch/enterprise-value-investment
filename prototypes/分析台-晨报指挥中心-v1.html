@@ -762,7 +762,7 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
             <button onclick="sendChat()">发送</button>
           </div>
           <div class="chat-controls">
-            <button onclick="closeChat()" id="btnClose">📋 结束讨论 · 生成决议</button>
+            <button onclick="closeChat()" id="btnClose">📋 生成会议决议</button>
           </div>
         </div>
       </div>
@@ -1878,7 +1878,7 @@ const ROLE_STYLE={
   risk:{icon:'🟠',color:'var(--risk)',bg:'rgba(251,146,60,.07)'},
   ceo:{icon:'👤',color:'var(--gold)',bg:'rgba(212,168,83,.09)'},
 };
-let curMeeting=null, meetingTimer=null;
+let curMeeting=null, meetingTimer=null, chatBusy=false, chatQueue=[];
 
 /* ── 群聊模式 ── */
 async function populateChatTickers(){
@@ -1909,77 +1909,103 @@ async function sendChat(){
   const msg=inp.value.trim();
   if(!msg) return;
   inp.value='';
+  appendChatMsg('ceo','CEO（你）',msg);   // 立即显示，插话即时反馈
+  chatQueue.push(msg);
+  inp.focus();
+  if(chatBusy){ showToast('已收到，智能体回完当前问题即处理你的插话'); return; }
+  chatBusy=true;
   const ticker=document.getElementById('chatTicker').value;
-
-  // 显示用户消息
-  appendChatMsg('ceo','CEO（你）',msg);
-
-  // 显示 typing 指示
   const speaking=document.getElementById('chatSpeaking');
   const speakingText=document.getElementById('chatSpeakingText');
-  speaking.style.display='flex';
-  inp.disabled=true;
-  document.getElementById('meetingStatus').textContent='讨论中…';
-
-  try{
+  while(chatQueue.length){
+    const m=chatQueue.shift();
+    speaking.style.display='flex';
     speakingText.textContent='智能体们正在讨论（约 20-30 秒）…';
-    const r=await fetch('/api/chat/send',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({message:msg, meeting_id:curMeeting||'', ticker:ticker})});
-    const d=await r.json();
-    if(!r.ok){ showToast('✗ '+(d.detail||'发送失败')); speaking.style.display='none'; inp.disabled=false; return; }
-    curMeeting=d.meeting_id;
-    // 逐条显示回复（带动画间隔）
-    for(const m of d.new_messages){
-      appendChatMsg(m.speaker_role, m.speaker_name, m.content);
-      await new Promise(r=>setTimeout(r,200));
-    }
-    document.getElementById('meetingStatus').textContent='进行中 · '+(ticker||'自由讨论');
-  }catch(e){
-    showToast('✗ 网络错误：'+e.message);
+    document.getElementById('meetingStatus').textContent='讨论中…';
+    try{
+      const r=await fetch('/api/chat/send',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({message:m, meeting_id:curMeeting||'', ticker:ticker})});
+      const d=await r.json();
+      if(!r.ok){ showToast('✗ '+(d.detail||'发送失败')); break; }
+      curMeeting=d.meeting_id;
+      for(const mm of d.new_messages){
+        appendChatMsg(mm.speaker_role, mm.speaker_name, mm.content);
+        await new Promise(r=>setTimeout(r,200));
+      }
+      document.getElementById('meetingStatus').textContent='进行中 · '+(ticker||'自由讨论');
+    }catch(e){ showToast('✗ 网络错误：'+e.message); break; }
   }
   speaking.style.display='none';
-  inp.disabled=false;
-  inp.focus();
+  chatBusy=false;
 }
 
 async function closeChat(){
   if(!curMeeting){ showToast('⚠️ 还没有讨论内容'); return; }
   showToast('⏳ 正在生成会议决议（约 10 秒）…');
-  document.getElementById('ceoInput').disabled=true;
   document.getElementById('chatSpeaking').style.display='flex';
   document.getElementById('chatSpeakingText').textContent='主持人正在汇总各方观点…';
   try{
     const r=await fetch('/api/chat/'+curMeeting+'/close',{method:'POST'});
     const d=await r.json();
     if(r.ok){
-      // 显示决议文字
-      appendChatMsg('moderator','主持人 · 决议',d.summary||'决议已生成');
-      // 显示结构化决策卡片
-      const dec=d.decision;
-      if(dec){
-        const box=document.getElementById('chatMessages');
-        const actColor={'建仓':'var(--down)','加仓':'var(--down)','持有':'var(--dim)','减仓':'var(--risk)','清仓':'var(--up)','观望':'var(--dim)'}[dec.action]||'var(--dim)';
-        let condHtml=(dec.new_conditions||[]).map(c=>'<div style="font-size:11px;color:var(--dim);margin-top:4px">· '+c.condition+'（'+(c.indicator||'')+' '+(c.threshold||'')+'）</div>').join('');
-        const card=document.createElement('div');
-        card.className='decision-card';
-        card.innerHTML='<div class="dec-hd">📋 会议决议 · 已回灌系统</div>'+
-          '<div class="dec-action" style="color:'+actColor+'">'+(dec.action||'—')+
-            (dec.position_pct!=null?' · 建议仓位 '+dec.position_pct+'%':'')+
-            (dec.stop_loss!=null?' · 止损 '+dec.stop_loss:'')+'</div>'+
-          (dec.rationale?'<div class="dec-rationale">'+dec.rationale+'</div>':'')+
-          (condHtml?'<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px"><div style="font-size:10px;color:var(--faint)">新增可证伪条件（已入证伪台账）：</div>'+condHtml+'</div>':'');
-        box.appendChild(card);
-        box.scrollTop=box.scrollHeight;
-      }
-      document.getElementById('meetingStatus').textContent='已结束 · 决议已回灌';
-      document.getElementById('btnClose').disabled=true;
-      showToast('✅ 会议决议已生成并回灌系统');
+      appendChatMsg('moderator','主持人 · 决议（待确认）',d.summary||'决议已生成');
+      if(d.decision) renderDecisionCard(d.decision, curMeeting);
+      document.getElementById('meetingStatus').textContent='进行中 · 决议待确认';
+      showToast('📋 决议已生成，审阅后确认回灌或丢弃（可继续讨论/再次生成）');
     } else {
       showToast('✗ '+(d.detail||'生成决议失败'));
     }
   }catch(e){ showToast('✗ 网络错误：'+e.message); }
   document.getElementById('chatSpeaking').style.display='none';
-  document.getElementById('ceoInput').disabled=false;
+}
+function renderDecisionCard(dec, mid){
+  const box=document.getElementById('chatMessages');
+  const cardId='decCard_'+mid+'_'+Date.now();
+  const actColor={'建仓':'var(--down)','加仓':'var(--down)','持有':'var(--dim)','减仓':'var(--risk)','清仓':'var(--up)','观望':'var(--dim)'}[dec.action]||'var(--dim)';
+  let condHtml=(dec.new_conditions||[]).map(c=>'<div style="font-size:11px;color:var(--dim);margin-top:4px">· '+c.condition+'（'+(c.indicator||'')+' '+(c.threshold||'')+'）</div>').join('');
+  const card=document.createElement('div');
+  card.className='decision-card'; card.id=cardId;
+  card.innerHTML='<div class="dec-hd">📋 会议决议 · <span style="color:#ffc107">待确认（未回灌）</span></div>'+
+    '<div class="dec-action" style="color:'+actColor+'">'+(dec.action||'—')+
+      (dec.position_pct!=null?' · 建议仓位 '+dec.position_pct+'%':'')+
+      (dec.stop_loss!=null?' · 止损 '+dec.stop_loss:'')+'</div>'+
+    (dec.rationale?'<div class="dec-rationale">'+dec.rationale+'</div>':'')+
+    (condHtml?'<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px"><div style="font-size:10px;color:var(--faint)">新增可证伪条件（确认回灌后入证伪台账）：</div>'+condHtml+'</div>':'')+
+    '<div class="dec-actions" style="display:flex;gap:10px;margin-top:12px">'+
+      '<button onclick="approveDecision(\''+mid+'\',\''+cardId+'\')" style="background:linear-gradient(135deg,#2ecc71,#1f9e5a);color:#04150b;border:none;border-radius:8px;padding:9px 16px;font-size:12.5px;font-weight:700;cursor:pointer">✅ 确认回灌到看板</button>'+
+      '<button onclick="discardDecision(\''+mid+'\',\''+cardId+'\')" style="background:var(--bg2);border:1px solid var(--line);color:var(--faint);border-radius:8px;padding:9px 16px;font-size:12.5px;cursor:pointer">❌ 丢弃</button>'+
+    '</div>';
+  box.appendChild(card);
+  box.scrollTop=box.scrollHeight;
+}
+async function approveDecision(mid, cardId){
+  const card=document.getElementById(cardId);
+  const btns=card?card.querySelectorAll('.dec-actions button'):[];
+  btns.forEach(b=>b.disabled=true);
+  try{
+    const r=await fetch('/api/meeting/'+mid+'/approve-decision',{method:'POST'});
+    const d=await r.json();
+    if(r.ok){
+      if(card){ card.querySelector('.dec-hd').innerHTML='📋 会议决议 · <span style="color:#2ecc71">已回灌</span>'; const a=card.querySelector('.dec-actions'); if(a)a.remove(); }
+      appendChatMsg('moderator','主持人','✅ 决议已回灌公司跟踪状态与证伪台账。');
+      document.getElementById('meetingStatus').textContent='进行中 · 决议已回灌';
+      showToast('✅ 决议已回灌');
+    } else { showToast('✗ '+(d.detail||'回灌失败')); btns.forEach(b=>b.disabled=false); }
+  }catch(e){ showToast('✗ 网络错误：'+e.message); btns.forEach(b=>b.disabled=false); }
+}
+async function discardDecision(mid, cardId){
+  const card=document.getElementById(cardId);
+  const btns=card?card.querySelectorAll('.dec-actions button'):[];
+  btns.forEach(b=>b.disabled=true);
+  try{
+    const r=await fetch('/api/meeting/'+mid+'/discard-decision',{method:'POST'});
+    const d=await r.json();
+    if(r.ok){
+      if(card){ card.querySelector('.dec-hd').innerHTML='📋 会议决议 · <span style="color:var(--faint)">已丢弃</span>'; const a=card.querySelector('.dec-actions'); if(a)a.remove(); }
+      appendChatMsg('moderator','主持人','❌ 决议已丢弃，未回灌。');
+      showToast('已丢弃');
+    } else { showToast('✗ '+(d.detail||'操作失败')); btns.forEach(b=>b.disabled=false); }
+  }catch(e){ showToast('✗ 网络错误：'+e.message); btns.forEach(b=>b.disabled=false); }
 }
 
 async function loadMeetingHistory(){
