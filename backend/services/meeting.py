@@ -10,6 +10,7 @@
 每个智能体发言 = 一次 codex exec 调用，输入含完整会议上下文。
 """
 import json
+import re
 import subprocess
 import uuid
 import datetime
@@ -375,9 +376,27 @@ def start_chat(ticker=None, topic=None):
     return mid
 
 
+# @提及映射：CEO 可 @某智能体点名回答（支持全称/简称/英文）
+_MENTION_MAP = {
+    "行业研究员": "industry", "财务分析师": "financial", "估值分析师": "valuation", "风控专员": "risk",
+    "行业": "industry", "财务": "financial", "估值": "valuation", "风控": "risk",
+    "industry": "industry", "financial": "financial", "valuation": "valuation", "risk": "risk",
+}
+
+
+def _parse_mention(text):
+    """解析消息开头的 @某智能体，返回 (role, 去掉@后的正文)。无@返回 (None, 原文)。"""
+    t = text.strip()
+    m = re.match(r'^[@＠]\s*([^\s@＠,，。！？]+)', t)
+    if m:
+        role = _MENTION_MAP.get(m.group(1))
+        if role:
+            return role, t[m.end():].strip()
+    return None, text
+
+
 def group_respond(meeting_id, user_message):
-    """用户发消息后，四个智能体依次从专业视角自动回复。
-    返回本次新增的全部消息列表。"""
+    """用户发消息后智能体回复。@某智能体时仅其点名回答；否则四个依次回复（含观点碰撞）。"""
     meeting = get_meeting_meta(meeting_id)
     if not meeting:
         raise ValueError("meeting not found")
@@ -389,13 +408,21 @@ def group_respond(meeting_id, user_message):
     # 构建上下文
     company_ctx = _gather_company_context(ticker) if ticker else "（未指定公司，讨论市场/组合层面问题）"
 
+    target, clean_msg = _parse_mention(user_message)
+    speakers = [target] if target else SPEAKER_ORDER
+
     new_msgs = []
-    for idx, role in enumerate(SPEAKER_ORDER):
+    for idx, role in enumerate(speakers):
         focus = _ROLE_FOCUS[role]
         history = _format_history(meeting_id)  # 每轮刷新：能看到前面同事本轮发言，才能碰撞
-        clash = ""
-        if idx > 0:
-            clash = "\n- 【观点碰撞·必须】本轮前面已有同事发言，你必须明确回应其中至少一个具体观点：要么点名赞同并补充论据，要么点名指出其漏洞/数据问题并反驳，不要泛泛而谈。"
+        if target:
+            note = f"\n- 【CEO 点名】CEO 专门 @你（{SPEAKER_NAMES[role]}）请你回答，请从你的专业角度针对性、深入地回应 CEO 的问题。"
+            ceo_said = clean_msg or user_message
+        else:
+            note = ""
+            if idx > 0:
+                note = "\n- 【观点碰撞·必须】本轮前面已有同事发言，你必须明确回应其中至少一个具体观点：要么点名赞同并补充论据，要么点名指出其漏洞/数据问题并反驳，不要泛泛而谈。"
+            ceo_said = user_message
         prompt = f"""你是一家价值投资机构的「{SPEAKER_NAMES[role]}」，正在参加投资小组群聊。
 
 【你的专业视角】{focus}
@@ -406,10 +433,10 @@ def group_respond(meeting_id, user_message):
 【完整聊天记录】
 {history}
 
-【CEO 刚说】{user_message}
+【CEO 刚说】{ceo_said}
 
 【要求】
-- 从你的专业角度回应 CEO 的问题/观点，给出有价值的分析{clash}
+- 从你的专业角度回应 CEO 的问题/观点，给出有价值的分析{note}
 - 简洁有力，150-250字，不要废话
 - 直接说内容，不要写"作为XX分析师"之类的开头
 - 不要输出 JSON，直接输出你的发言文字"""
