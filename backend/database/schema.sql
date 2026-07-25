@@ -117,6 +117,10 @@ CREATE TABLE IF NOT EXISTS reports (
     current_price   REAL,
     safety_margin   REAL,
     key_conclusion  TEXT,        -- 一句话结论（待提取）
+    review_status   TEXT DEFAULT 'approved',  -- 审阅状态：pending待审阅/approved已回灌/discarded已丢弃（历史默认approved）
+    result_path     TEXT,        -- 结构化 JSON 边车路径（data/results/{job}.json）
+    job_id          TEXT,        -- 关联 analysis_jobs.id
+    task_type       TEXT,        -- 任务类型（回灌路由用）
     created_at      TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_reports_co ON reports(company_id);

@@ -8,9 +8,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-from database.db import get_conn
+from database.db import get_conn, init_db
 import threading
 import datetime
+import json
 from apscheduler.schedulers.background import BackgroundScheduler
 from services.refresher import refresh_all
 from services import orchestrator
@@ -77,6 +78,7 @@ scheduler.add_job(_generate_weekly_scheduled, "cron", day_of_week="sun", hour=20
 
 @app.on_event("startup")
 def _startup():
+    init_db()  # 幂等：建表 + 轻量迁移（补齐 reports 新列）
     scheduler.start()
 
 @app.on_event("shutdown")
@@ -313,6 +315,63 @@ def latest_briefing():
     if not b:
         raise HTTPException(404, "尚无晨报，请先 POST /api/briefing/generate")
     return b
+
+
+# ══════════ 报告中心（审阅后回灌）══════════
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+@app.get("/api/reports")
+def list_reports():
+    """报告中心：全部报告（含审阅状态），按时间倒序。"""
+    return q("""SELECT r.*, c.name AS company_name, c.ticker
+                FROM reports r JOIN companies c ON c.id=r.company_id
+                ORDER BY r.created_at DESC, r.id DESC""")
+
+@app.get("/api/reports/{report_id}")
+def report_detail(report_id: int):
+    """报告详情：元数据 + 结构化分析内容（供界面查看）。"""
+    rows = q("""SELECT r.*, c.name AS company_name, c.ticker
+                FROM reports r JOIN companies c ON c.id=r.company_id WHERE r.id=?""", (report_id,))
+    if not rows:
+        raise HTTPException(404, f"报告 {report_id} 不存在")
+    rep = rows[0]
+    content = None
+    rp = rep.get("result_path")
+    if rp:
+        p = PROJECT_ROOT / rp if not Path(rp).is_absolute() else Path(rp)
+        if p.exists():
+            try:
+                content = json.loads(p.read_text(encoding="utf-8"))
+            except Exception:
+                content = None
+    rep["content"] = content
+    return rep
+
+@app.get("/api/reports/{report_id}/download")
+def report_download(report_id: int):
+    """下载 DOCX 报告文件。"""
+    rows = q("SELECT file_path FROM reports WHERE id=?", (report_id,))
+    if not rows or not rows[0]["file_path"]:
+        raise HTTPException(404, "该报告没有可下载的 DOCX 文件")
+    fp = rows[0]["file_path"]
+    p = PROJECT_ROOT / fp if not Path(fp).is_absolute() else Path(fp)
+    if not p.exists():
+        raise HTTPException(404, f"报告文件不存在：{fp}")
+    return FileResponse(p, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        filename=p.name)
+
+@app.post("/api/reports/{report_id}/approve")
+def report_approve(report_id: int):
+    """审阅通过 → 回灌数据库（valuations/theses/industry_context/catalysts）。"""
+    try:
+        return orchestrator.approve_report(report_id)
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+@app.post("/api/reports/{report_id}/discard")
+def report_discard(report_id: int):
+    """丢弃报告（不回灌）。"""
+    return orchestrator.discard_report(report_id)
 
 
 # ══════════ 产业→公司交接 ══════════

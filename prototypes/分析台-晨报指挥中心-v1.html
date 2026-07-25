@@ -488,6 +488,46 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 /* ══ TRANSMIT VIEW (产业传导) ══ */
 .transmit{display:none;position:relative;z-index:5;padding:16px 24px 30px}
 .transmit.on{display:block}
+/* ══ REPORT CENTER (报告中心) ══ */
+.report-center{display:none;position:relative;z-index:5;padding:18px 24px 40px;max-width:1180px;margin:0 auto}
+.report-center.on{display:block}
+.rc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:16px}
+.rc-title{font-size:19px;font-weight:800;color:var(--text);letter-spacing:.5px}
+.rc-sub{font-size:12px;color:var(--faint);margin-top:5px;line-height:1.55;max-width:640px}
+.rc-refresh{background:var(--panel-solid);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 14px;font-size:12px;cursor:pointer;white-space:nowrap}
+.rc-refresh:hover{border-color:var(--gold);color:var(--gold)}
+.rc-filters{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.rc-chip{background:var(--panel-solid);border:1px solid var(--line);color:var(--faint);border-radius:16px;padding:5px 14px;font-size:12px;cursor:pointer}
+.rc-chip.on{background:var(--gold);color:#0a0d12;border-color:var(--gold);font-weight:700}
+.rc-list{display:flex;flex-direction:column;gap:9px}
+.rc-card{background:var(--panel-solid);border:1px solid var(--line);border-radius:11px;padding:12px 16px;cursor:pointer;transition:.15s;display:flex;align-items:center;gap:14px}
+.rc-card:hover{border-color:var(--line-strong);transform:translateY(-1px)}
+.rc-badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:6px;white-space:nowrap}
+.rc-badge.pending{background:rgba(255,193,7,.16);color:#ffc107;border:1px solid rgba(255,193,7,.4)}
+.rc-badge.approved{background:rgba(46,204,113,.14);color:#2ecc71;border:1px solid rgba(46,204,113,.35)}
+.rc-badge.discarded{background:rgba(150,150,150,.12);color:#999;border:1px solid rgba(150,150,150,.3)}
+.rc-co{font-size:14px;font-weight:700;color:var(--text)}
+.rc-tt{font-size:12px;color:var(--faint);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rc-meta{font-size:12px;color:var(--dim);text-align:right;white-space:nowrap}
+.rc-rating{font-size:12px;font-weight:700;padding:2px 8px;border-radius:5px}
+.rc-overlay{position:fixed;inset:0;z-index:120;background:rgba(6,8,12,.7);backdrop-filter:blur(6px);display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px;overflow-y:auto}
+.rc-modal{background:var(--panel-solid);border:1px solid var(--line-strong);border-radius:14px;max-width:760px;width:100%;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.rc-m-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:6px}
+.rc-m-title{font-size:17px;font-weight:800;color:var(--text);line-height:1.4}
+.rc-m-close{background:none;border:none;color:var(--faint);font-size:20px;cursor:pointer;line-height:1}
+.rc-sec{margin:15px 0}
+.rc-sec-h{font-size:12px;font-weight:700;color:var(--gold);letter-spacing:.5px;margin-bottom:8px}
+.rc-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.rc-kv-i{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:9px 11px}
+.rc-kv-l{font-size:11px;color:var(--faint)}
+.rc-kv-v{font-size:15px;font-weight:700;color:var(--text);margin-top:2px}
+.rc-concl{background:var(--bg2);border-left:3px solid var(--gold);border-radius:0 8px 8px 0;padding:11px 14px;font-size:13px;line-height:1.65;color:var(--text)}
+.rc-li{font-size:12.5px;color:var(--dim);line-height:1.6;padding:6px 0;border-bottom:1px solid var(--line)}
+.rc-actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap;align-items:center}
+.rc-btn{border:none;border-radius:8px;padding:10px 18px;font-size:13px;font-weight:700;cursor:pointer}
+.rc-btn.approve{background:linear-gradient(135deg,#2ecc71,#1f9e5a);color:#04150b}
+.rc-btn.discard{background:var(--bg2);border:1px solid var(--line);color:var(--faint)}
+.rc-btn.download{background:var(--bg2);border:1px solid var(--line-strong);color:var(--text)}
 .transmit-grid{display:grid;grid-template-columns:1fr 322px;gap:16px;align-items:start}
 .chain{display:flex;flex-direction:column;max-width:680px}
 .chain-node{
@@ -624,6 +664,7 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
   <button class="mode-tab" data-mode="meeting">◈ 会议模式</button>
   <button class="mode-tab" data-mode="board">▦ 指标看板</button>
   <button class="mode-tab" data-mode="transmit">◭ 产业传导</button>
+  <button class="mode-tab" data-mode="report">📄 报告中心</button>
 </div>
 
 <!-- ═══ MAIN ═══ -->
@@ -866,6 +907,22 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 </section>
 
 
+<!-- ═══ REPORT CENTER (报告中心) ═══ -->
+<section class="report-center" id="reportView">
+  <div class="rc-head">
+    <div>
+      <div class="rc-title">📄 报告中心</div>
+      <div class="rc-sub">智能体分析产出先存为「待审阅」报告 —— 你审阅确认后才回灌进看板数据库。点任意报告查看详情，待审阅报告可「确认回灌」或「丢弃」。</div>
+    </div>
+    <button class="rc-refresh" onclick="loadReports()">↻ 刷新</button>
+  </div>
+  <div class="rc-filters" id="rcFilters"></div>
+  <div id="rcList" class="rc-list"></div>
+</section>
+<div class="rc-overlay" id="rcOverlay" style="display:none" onclick="if(event.target===this)closeReport()">
+  <div class="rc-modal" id="rcModal"></div>
+</div>
+
 <!-- ═══ COMMAND PALETTE ═══ -->
 <div class="palette-overlay" id="palette">
   <div class="palette">
@@ -1007,6 +1064,7 @@ const VIEWS={
   meeting:{main:true,radar:true,board:false,transmit:false,meeting:true},
   board:{main:false,radar:false,board:true,transmit:false,meeting:false},
   transmit:{main:false,radar:false,board:false,transmit:true,meeting:false},
+  report:{main:false,radar:false,board:false,transmit:false,meeting:false,report:true},
 };
 function switchMode(m){
   document.querySelectorAll('.mode-tab').forEach(t=>t.classList.toggle('on', t.dataset.mode===m));
@@ -1017,13 +1075,108 @@ function switchMode(m){
   document.getElementById('transmitView').classList.toggle('on',v.transmit);
   document.getElementById('briefingView').classList.toggle('off', m==='meeting');
   document.getElementById('meetingView').classList.toggle('on',v.meeting);
+  document.getElementById('reportView').classList.toggle('on',v.report);
   if(v.board) initBoard();
+  if(v.report) loadReports();
   if(m==='meeting'){ populateMeetingTickers(); loadMeetingHistory(); }
   if(v.transmit) initTransmit();
 }
 document.querySelectorAll('.mode-tab').forEach(tab=>{
   tab.addEventListener('click',()=>switchMode(tab.dataset.mode));
 });
+
+/* ══════════ 报告中心（审阅后回灌）══════════ */
+let RC_DATA=[], RC_FILTER='all';
+const RC_TYPE_NAME={value_investment:'价值投资',financial_trend:'财报趋势',risk:'风险评估',industry:'产业交接',technical:'技术面',earnings_source:'财报溯源',other:'其他'};
+const RC_STATUS_NAME={pending:'待审阅',approved:'已回灌',discarded:'已丢弃'};
+function rcRatingColor(r){ if(!r) return 'var(--dim)'; if(/买入|增持|强烈推荐/.test(r)) return '#2ecc71'; if(/持有|观望/.test(r)) return '#ffc107'; if(/卖出|减持|回避/.test(r)) return '#e74c3c'; return 'var(--dim)'; }
+function rcKv(l,v){ return '<div class="rc-kv-i"><div class="rc-kv-l">'+l+'</div><div class="rc-kv-v">'+v+'</div></div>'; }
+async function loadReports(){
+  const box=document.getElementById('rcList');
+  box.innerHTML='<div style="color:var(--faint);font-size:13px;padding:24px;text-align:center">加载报告中…</div>';
+  try{ RC_DATA=await (await fetch('/api/reports')).json(); }
+  catch(e){ box.innerHTML='<div style="color:#e74c3c;font-size:13px;padding:24px;text-align:center">加载失败：'+e+'</div>'; return; }
+  renderRcFilters(); renderReports();
+}
+function renderRcFilters(){
+  const cnt={all:RC_DATA.length,pending:0,approved:0,discarded:0};
+  RC_DATA.forEach(r=>{ const s=r.review_status||'approved'; cnt[s]=(cnt[s]||0)+1; });
+  document.getElementById('rcFilters').innerHTML=[['all','全部'],['pending','待审阅'],['approved','已回灌'],['discarded','已丢弃']]
+    .map(([k,l])=>'<span class="rc-chip '+(RC_FILTER===k?'on':'')+'" onclick="setRcFilter(\''+k+'\')">'+l+' · '+(cnt[k]||0)+'</span>').join('');
+}
+function setRcFilter(k){ RC_FILTER=k; renderRcFilters(); renderReports(); }
+function renderReports(){
+  const box=document.getElementById('rcList');
+  const rows=RC_DATA.filter(r=>RC_FILTER==='all'||(r.review_status||'approved')===RC_FILTER);
+  if(!rows.length){ box.innerHTML='<div style="color:var(--faint);font-size:13px;padding:34px;text-align:center">暂无报告。在指令中心发起分析后，报告会出现在这里待你审阅。</div>'; return; }
+  box.innerHTML=rows.map(r=>{
+    const st=r.review_status||'approved';
+    const rating=r.rating?('<span class="rc-rating" style="color:'+rcRatingColor(r.rating)+';background:var(--bg2)">'+r.rating+'</span>'):'<span class="rc-meta">—</span>';
+    const date=(r.created_at||'').slice(0,16);
+    return '<div class="rc-card" onclick="openReport('+r.id+')">'
+      +'<span class="rc-badge '+st+'">'+(RC_STATUS_NAME[st]||st)+'</span>'
+      +'<div style="flex:1;min-width:0"><div class="rc-co">'+(r.company_name||'')+' · '+(r.ticker||'')+'</div><div class="rc-tt">'+(r.title||'')+'</div></div>'
+      +'<span class="rc-meta">'+(RC_TYPE_NAME[r.report_type]||r.report_type||'')+'</span>'
+      +rating
+      +'<span class="rc-meta">'+date+'</span>'
+      +'</div>';
+  }).join('');
+}
+async function openReport(id){
+  const ov=document.getElementById('rcOverlay'); const m=document.getElementById('rcModal');
+  ov.style.display='flex'; m.innerHTML='<div style="color:var(--faint);padding:34px;text-align:center">加载中…</div>';
+  let r; try{ r=await (await fetch('/api/reports/'+id)).json(); }catch(e){ m.innerHTML='<div style="color:#e74c3c;padding:30px;text-align:center">加载失败</div>'; return; }
+  const c=r.content||{}; const st=r.review_status||'approved'; const isInd=r.report_type==='industry';
+  let kv='';
+  if(!isInd && (c.intrinsic_value!=null || r.intrinsic_value!=null)){
+    const iv=c.intrinsic_value!=null?c.intrinsic_value:r.intrinsic_value;
+    const sm=c.safety_margin!=null?c.safety_margin:r.safety_margin;
+    kv='<div class="rc-sec"><div class="rc-sec-h">估值结论</div><div class="rc-kv">'
+      +rcKv('内在价值', iv!=null?iv:'—')+rcKv('安全边际', sm!=null?sm+'%':'—')
+      +rcKv('悲观/乐观', (c.value_low!=null&&c.value_high!=null)?(c.value_low+' / '+c.value_high):'—')
+      +rcKv('评级', r.rating||c.rating||'—')+'</div></div>';
+  }
+  if(isInd){
+    kv='<div class="rc-sec"><div class="rc-sec-h">产业交接</div><div class="rc-kv">'
+      +rcKv('产业', c.industry||'—')+rcKv('景气', c.sentiment||'—')
+      +rcKv('产业链定位', c.chain_position||'—')+rcKv('瓶颈', c.bottleneck||'—')+'</div></div>';
+  }
+  const concl=r.key_conclusion||c.key_conclusion||c.industry_thesis||'';
+  const str=x=>typeof x==='string'?x:(x&&(x.thesis||x.risk||x.text||x.condition||JSON.stringify(x)))||'';
+  const theses=(c.core_theses||[]).map(x=>'<div class="rc-li">'+str(x)+'</div>').join('');
+  const risks=(c.main_risks||[]).map(x=>'<div class="rc-li">'+str(x)+'</div>').join('');
+  const fcs=(c.falsifiable_conditions||[]).map(x=>'<div class="rc-li">🔍 '+(x.condition||'')+(x.indicator?(' ｜指标:'+x.indicator):'')+(x.threshold?(' ｜阈值:'+x.threshold):'')+'</div>').join('');
+  const cats=(c.catalysts||[]).map(x=>'<div class="rc-li">📅 '+(x.date||'')+' · '+(x.event||'')+(x.direction?('（'+x.direction+'）'):'')+'</div>').join('');
+  const dl=r.file_path?('<button class="rc-btn download" onclick="location.href=\'/api/reports/'+r.id+'/download\'">⬇ 下载 DOCX 报告</button>'):'';
+  const actions= st==='pending'
+    ? '<div class="rc-actions"><button class="rc-btn approve" onclick="approveReport('+r.id+')">✅ 确认回灌到看板</button><button class="rc-btn discard" onclick="discardReport('+r.id+')">❌ 丢弃</button>'+dl+'</div>'
+    : '<div class="rc-actions">'+dl+'<span style="font-size:12px;color:var(--faint)">'+(st==='approved'?'（已回灌看板）':'（已丢弃，未回灌）')+'</span></div>';
+  m.innerHTML='<div class="rc-m-hd"><div><div class="rc-m-title">'+(r.title||'')+'</div>'
+    +'<div style="font-size:12px;color:var(--faint);margin-top:6px">'+(r.company_name||'')+' · '+(r.ticker||'')+' · '+(RC_TYPE_NAME[r.report_type]||r.report_type||'')+' · '+(r.created_at||'').slice(0,16)+' · <span class="rc-badge '+st+'">'+(RC_STATUS_NAME[st]||st)+'</span></div></div>'
+    +'<button class="rc-m-close" onclick="closeReport()">✕</button></div>'
+    +(concl?'<div class="rc-sec"><div class="rc-sec-h">核心结论</div><div class="rc-concl">'+concl+'</div></div>':'')
+    +kv
+    +(theses?'<div class="rc-sec"><div class="rc-sec-h">核心投资论点</div>'+theses+'</div>':'')
+    +(risks?'<div class="rc-sec"><div class="rc-sec-h">主要风险</div>'+risks+'</div>':'')
+    +(fcs?'<div class="rc-sec"><div class="rc-sec-h">可证伪条件（风控监控）</div>'+fcs+'</div>':'')
+    +(cats?'<div class="rc-sec"><div class="rc-sec-h">催化剂</div>'+cats+'</div>':'')
+    +((!concl&&!kv&&!theses&&!fcs&&!risks)?'<div style="color:var(--faint);font-size:13px;padding:18px 0">该报告无结构化内容（历史报告或未保存分析结果），可下载 DOCX 查看原文。</div>':'')
+    +actions;
+}
+function closeReport(){ document.getElementById('rcOverlay').style.display='none'; }
+async function approveReport(id){
+  if(!confirm('确认把这份报告的分析结论回灌到看板数据库？\n（将更新该公司的估值 / 证伪条件 / 催化剂）')) return;
+  try{ const res=await (await fetch('/api/reports/'+id+'/approve',{method:'POST'})).json();
+    if(res.status==='approved'||res.status==='already_approved') showToast('✅ 已回灌看板');
+    else showToast('回灌失败：'+(res.detail||JSON.stringify(res)));
+  }catch(e){ showToast('回灌失败：'+e); }
+  closeReport(); loadReports();
+}
+async function discardReport(id){
+  if(!confirm('确认丢弃这份报告？（不会回灌到看板）')) return;
+  await fetch('/api/reports/'+id+'/discard',{method:'POST'});
+  showToast('已丢弃'); closeReport(); loadReports();
+}
 
 /* ── live number tick ── */
 function liveTick(){
