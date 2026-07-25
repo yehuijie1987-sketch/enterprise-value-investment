@@ -723,7 +723,7 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
         <div style="margin:2px 16px 0;padding:15px 0 0;border-top:1px solid var(--line)">
           <div style="display:flex;align-items:center;justify-content:space-between">
             <div class="panel-title"><span class="tick" style="background:var(--gold)"></span>催化剂时间表 · 持续追踪</div>
-            <div class="meta">V3.0 第9章 · 事件驱动提醒</div>
+            <div class="meta">第9章 · 事件驱动提醒</div>
           </div>
         </div>
         <div class="catalysts" id="catalysts"></div>
@@ -810,7 +810,7 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
           <div class="a-desc">距内在价值 <span class="num">82%</span> 关注线还差 <span class="num">3.1%</span>。</div>
         </div>
       </div>
-      <div style="padding:9px 16px 3px;font-size:9px;letter-spacing:.16em;color:var(--faint);font-weight:700">证伪信号 · V3.0 纪律</div>
+      <div style="padding:9px 16px 3px;font-size:9px;letter-spacing:.16em;color:var(--faint);font-weight:700">证伪信号 · 纪律</div>
       <div class="thesis">
         <div class="th-st">⏳</div>
         <div class="th-body"><div class="th-co">IBM</div><div class="th-cond">Q2 营收增速 &lt; 3% CC 或 FCF 指引下修</div><div class="th-when">待验证 · 7/22</div></div>
@@ -849,7 +849,7 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
     <div class="board-col">
       <div class="panel val-card" id="valCard"></div>
       <div class="panel">
-        <div class="panel-hd"><div class="panel-title"><span class="tick"></span>关键比率速览</div><div class="meta">V3.0 · 日级</div></div>
+        <div class="panel-hd"><div class="panel-title"><span class="tick"></span>关键比率速览</div><div class="meta">日级</div></div>
         <div class="ratios" id="ratios"></div>
       </div>
     </div>
@@ -955,8 +955,8 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
       <div>
         <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:5px">报告类型</label>
         <select id="impType" style="width:100%;background:var(--bg2);border:1px solid var(--line-strong);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;outline:none;cursor:pointer">
-          <option value="financial_trend">财报趋势分析 (V3.1)</option>
-          <option value="value_investment">价值投资分析 (V3.0)</option>
+          <option value="financial_trend">财报趋势分析</option>
+          <option value="value_investment">价值投资分析</option>
           <option value="risk">风险评估</option>
           <option value="industry">产业分析</option>
         </select>
@@ -1035,14 +1035,14 @@ async function submitImportReport(){
 /* ── data ── */
 const AGENTS=[
  {id:'industry', name:'行业研究员', role:'INDUSTRY · 产业链', char:'产', color:'var(--industry)', status:'扫描产业动态', busy:true, count:'2 发现'},
- {id:'financial', name:'财务分析师', role:'FINANCIAL · V3.1', char:'财', color:'var(--financial)', status:'待命 · 等待财报', busy:false, count:'—'},
- {id:'valuation', name:'估值分析师', role:'VALUATION · V3.0', char:'估', color:'var(--valuation)', status:'重算安全边际', busy:true, count:'1 更新'},
+ {id:'financial', name:'财务分析师', role:'FINANCIAL', char:'财', color:'var(--financial)', status:'待命 · 等待财报', busy:false, count:'—'},
+ {id:'valuation', name:'估值分析师', role:'VALUATION', char:'估', color:'var(--valuation)', status:'重算安全边际', busy:true, count:'1 更新'},
  {id:'risk', name:'风控专员', role:'RISK · 巡检', char:'风', color:'var(--risk)', status:'巡检预警线', busy:true, count:'1 🟠'},
 ];
 const REPORTS=[
  {agent:'risk', prio:'red', prioTxt:'🔴 需决策', time:'07:52',
   title:'IBM 财报倒计时 · 可证伪条件待验证',
-  body:'Q2 财报 <b>7/22</b> 发布，可证伪条件「营收增速 <b class="num">&lt; 3% CC</b>」待验证。安全边际仅 <b class="num">14%</b>。<b>建议财报后自动触发 V3.1 分析。</b>',
+  body:'Q2 财报 <b>7/22</b> 发布，可证伪条件「营收增速 <b class="num">&lt; 3% CC</b>」待验证。安全边际仅 <b class="num">14%</b>。<b>建议财报后自动触发财报趋势分析。</b>',
   action:'设置自动分析 →'},
  {agent:'industry', prio:'org', prioTxt:'🟠 值得关注', time:'07:45',
   title:'台积电 6 月营收创历史新高',
@@ -1503,9 +1503,9 @@ function renderVal(){
   const sym={USD:'$',EUR:'\u20ac',TWD:'NT$',CNY:'\u00a5',HKD:'HK$'}[cur]||'';
   const hasVal=d.iv!=null;
   document.getElementById('valCard').innerHTML=`
-    <div class="panel-title" style="margin-bottom:12px"><span class="tick" style="background:var(--valuation)"></span>估值定位 · V3.0</div>
+    <div class="panel-title" style="margin-bottom:12px"><span class="tick" style="background:var(--valuation)"></span>估值定位</div>
     <div class="val-price"><span class="big">${d.px}</span><span class="cur">${cur}${d.market?' · '+d.market:''} · 实时现价</span><span class="cc ${up?'u':'d'}" style="font-size:13px">${up?'+':''}${chg}%</span></div>
-    <div class="gauge-wrap">${hasVal?gauge(d):'<div style="color:var(--faint);font-size:12px;padding:24px 0">尚未做 V3.0 估值分析</div>'}</div>
+    <div class="gauge-wrap">${hasVal?gauge(d):'<div style="color:var(--faint);font-size:12px;padding:24px 0">尚未做估值分析</div>'}</div>
     <div class="val-row"><span class="k">概率加权内在价值</span><span class="v" style="color:var(--gold)">${hasVal?sym+d.iv:'—'}</span></div>
     <div class="val-row"><span class="k">估值区间（悲观-乐观）</span><span class="v">${hasVal?sym+d.ivLow+' – '+sym+d.ivHigh:'—'}</span></div>
     <div class="val-row"><span class="k">安全边际</span><span class="v" style="color:${(hasVal&&d.mos>=20)?'var(--down)':'var(--financial)'}">${hasVal?(d.mos!=null?d.mos+'%':'—'):'—'}</span></div>
@@ -1726,16 +1726,16 @@ async function submitAnalyze(){
 /* ══ COMMAND PALETTE (指令中心) ══ */
 const AGENT_PIPELINE=[
   {char:'产',name:'行业研究员',color:'var(--industry)',task:'产业链定位 · 竞争格局 · 景气判断'},
-  {char:'财',name:'财务分析师',color:'var(--financial)',task:'V3.1 财报趋势 · 业务归因'},
-  {char:'估',name:'估值分析师',color:'var(--valuation)',task:'V3.0 深度估值 · 安全边际'},
+  {char:'财',name:'财务分析师',color:'var(--financial)',task:'财报趋势 · 业务归因'},
+  {char:'估',name:'估值分析师',color:'var(--valuation)',task:'深度估值 · 安全边际'},
   {char:'风',name:'风控专员',color:'var(--risk)',task:'风险评估 · 决策挑战'},
 ];
 const COMMANDS=[
   {id:'cover',cat:'追踪管理',icon:'◉',label:'发起首次覆盖',desc:'建立完整认知 · 触发全套分析',preview:'pipeline',task:'value_investment',agents:[0,1,2,3],time:'~12 分钟',out:'首次覆盖报告 + 看板 + 证伪台账'},
   {id:'add',cat:'追踪管理',icon:'＋',label:'添加公司到关注列表',desc:'轻量追踪 · 拉数据、上看板、进催化剂日历',preview:'lifecycle'},
   {id:'meeting',cat:'深度分析',icon:'◈',label:'发起投资决策会议',desc:'四智能体并行研究 → 依次汇报 → 风控挑战 → 拍板',preview:'pipeline',task:'value_investment',agents:[0,1,2,3],time:'~8 分钟',out:'会议纪要 + 决策记录 + 更新看板'},
-  {id:'v31',cat:'深度分析',icon:'财',label:'财报趋势分析',desc:'财务分析师 · V3.1 · 八季趋势 + 业务归因',preview:'pipeline',task:'financial_trend',agents:[1],time:'~5 分钟',out:'V3.1 财报趋势报告'},
-  {id:'v30',cat:'深度分析',icon:'估',label:'价值投资分析',desc:'估值分析师 · V3.0 · DCF + 安全边际',preview:'pipeline',task:'value_investment',agents:[2],time:'~6 分钟',out:'V3.0 价值投资报告'},
+  {id:'v31',cat:'深度分析',icon:'财',label:'财报趋势分析',desc:'财务分析师 · 八季趋势 + 业务归因',preview:'pipeline',task:'financial_trend',agents:[1],time:'~5 分钟',out:'财报趋势报告'},
+  {id:'v30',cat:'深度分析',icon:'估',label:'价值投资分析',desc:'估值分析师 · DCF + 安全边际',preview:'pipeline',task:'value_investment',agents:[2],time:'~6 分钟',out:'价值投资报告'},
   {id:'risk',cat:'深度分析',icon:'风',label:'风险评估 / 压力测试',desc:'风控专员 · 情景压测 · 组合或单公司',preview:'pipeline',task:'risk',agents:[3],time:'~3 分钟',out:'风险报告 + 预警更新'},
   {id:'brief',cat:'跳转视图',icon:'☀',label:'查看今日晨报',desc:'CEO 摘要 + 催化剂 + 智能体简报',nav:'briefing'},
   {id:'board',cat:'跳转视图',icon:'▦',label:'打开指标看板',desc:'估值定位 + 八季趋势 + 同业矩阵',nav:'board'},
@@ -1802,7 +1802,7 @@ async function renderPreview(c){
   } else if(c.preview==='lifecycle'){
     p.innerHTML='<div class="pp-title">添加公司到追踪</div><div class="pp-sub">选择追踪力度</div>'+
       '<div class="lc-opt sel" onclick="selLC(this)"><div class="lc-radio"></div><div><div class="lc-name">关注<span class="lc-tag">WATCH</span></div><div class="lc-desc">拉取股价/财务数据，上指标看板，进催化剂日历。不跑深度分析，先观察。</div></div></div>'+
-      '<div class="lc-opt" onclick="selLC(this)"><div class="lc-radio"></div><div><div class="lc-name">首次覆盖<span class="lc-tag">COVERAGE</span></div><div class="lc-desc">关注 + 触发全套分析（产业 [Initiation] + V3.1 + V3.0 + 风控建台账），一次性建立完整认知。</div></div></div>'+
+      '<div class="lc-opt" onclick="selLC(this)"><div class="lc-radio"></div><div><div class="lc-name">首次覆盖<span class="lc-tag">COVERAGE</span></div><div class="lc-desc">关注 + 触发全套分析（产业 [Initiation] + 财报趋势 + 价值投资 + 风控建台账），一次性建立完整认知。</div></div></div>'+
       '<button class="pp-confirm" onclick="confirmCmd()">添加到追踪 →</button>';
   }
 }
