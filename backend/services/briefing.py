@@ -130,6 +130,55 @@ def _filter_fresh(news, max_age_days=2):
     return fresh
 
 
+
+# ── 催化剂交叉验证 ─────────────────────────────
+def _validate_catalysts(catalysts, company_news):
+    """用已采集的新闻交叉验证催化剂：如果新闻已报道某催化剂事件发生，标记为已过期并更新DB。
+    返回过滤后的有效催化剂列表。"""
+    if not catalysts or not company_news:
+        return catalysts
+    # 构建新闻关键词索引：ticker -> 所有新闻文本
+    news_text_by_ticker = {}
+    for n in company_news:
+        tk = (n.get("ticker") or "").upper()
+        if tk:
+            news_text_by_ticker.setdefault(tk, []).append(
+                f"{n.get('headline','')} {n.get('summary','')}".lower())
+    # 催化剂事件关键词提取（财报/earnings 等高频场景）
+    EVENT_KEYWORDS = ["财报", "earnings", "季报", "年报", "q1", "q2", "q3", "q4",
+                      "电话会", "业绩", "revenue", "guidance"]
+    valid, expired = [], []
+    for cat in catalysts:
+        tk = (cat.get("ticker") or "").upper()
+        event = (cat.get("event") or "").lower()
+        texts = news_text_by_ticker.get(tk, [])
+        if not texts:
+            valid.append(cat)
+            continue
+        # 检查：催化剂含财报类关键词 且 新闻中已出现同公司的财报报道
+        cat_is_earnings = any(kw in event for kw in EVENT_KEYWORDS)
+        if cat_is_earnings:
+            news_mentions_earnings = any(
+                any(kw in t for kw in EVENT_KEYWORDS) for t in texts)
+            if news_mentions_earnings:
+                expired.append(cat)
+                continue
+        valid.append(cat)
+    # 更新DB：将已过期催化剂日期改为过去（不再出现在 upcoming 查询中）
+    if expired:
+        try:
+            conn = get_conn()
+            for cat in expired:
+                conn.execute(
+                    "UPDATE catalysts SET date=date('now','-1 day') WHERE event=? AND date>=date('now')",
+                    (cat["event"],))
+            conn.commit()
+            conn.close()
+        except Exception:
+            pass
+    return valid
+
+
 # ── 第五步：生成日报 ─────────────────────────────
 def _ceo_summary(facts, company_news, industry_news):
     """综合企业/产业动态 + 内部监控，生成 CEO 摘要与今日关注清单。"""
@@ -164,6 +213,7 @@ def generate(use_agent=True):
                     industry_news.append(ind)
             company_news = _filter_fresh(company_news)   # 时效过滤：丢弃旧闻
             industry_news = _filter_fresh(industry_news)
+            facts["catalysts"] = _validate_catalysts(facts["catalysts"], company_news)  # 交叉验证
             ceo = _ceo_summary(facts, company_news, industry_news)  # 第五步
             ceo_summary = ceo.get("ceo_summary") or _template_summary(facts)
             priorities = ceo.get("priorities") or []
