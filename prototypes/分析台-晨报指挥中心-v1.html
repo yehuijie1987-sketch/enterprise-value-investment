@@ -810,38 +810,12 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
       <div id="holdings"></div>
     </div>
 
-    <div class="panel reveal" style="animation-delay:.2s">
+    <div class="panel reveal" style="animation-delay:.2s" id="exitDisciplinePanel">
       <div class="panel-hd">
-        <div class="panel-title"><span class="tick" style="background:var(--risk)"></span>风险与证伪</div>
-        <div class="meta">风控专员</div>
+        <div class="panel-title"><span class="tick" style="background:var(--risk)"></span>退出纪律</div>
+        <div class="meta" id="exitMeta">风控专员</div>
       </div>
-      <div class="alert-item">
-        <div class="a-dot org"></div>
-        <div class="a-body">
-          <div class="a-title">IBM · 可证伪条件待验证</div>
-          <div class="a-desc">「Q2 营收增速 &lt; <span class="num">3% CC</span>」<span class="num">7/22</span> 验证，安全边际仅 <span class="num">14%</span>。</div>
-        </div>
-      </div>
-      <div class="alert-item">
-        <div class="a-dot yel"></div>
-        <div class="a-body">
-          <div class="a-title">ASML · 接近关注线</div>
-          <div class="a-desc">距内在价值 <span class="num">82%</span> 关注线还差 <span class="num">3.1%</span>。</div>
-        </div>
-      </div>
-      <div style="padding:9px 16px 3px;font-size:9px;letter-spacing:.16em;color:var(--faint);font-weight:700">证伪信号 · 纪律</div>
-      <div class="thesis">
-        <div class="th-st">⏳</div>
-        <div class="th-body"><div class="th-co">IBM</div><div class="th-cond">Q2 营收增速 &lt; 3% CC 或 FCF 指引下修</div><div class="th-when">待验证 · 7/22</div></div>
-      </div>
-      <div class="thesis">
-        <div class="th-st">✅</div>
-        <div class="th-body"><div class="th-co">TSM</div><div class="th-cond">N2 良率 &lt; 80% 或大客户转单</div><div class="th-when">未触发 · 6月营收创新高</div></div>
-      </div>
-      <div class="thesis">
-        <div class="th-st">✅</div>
-        <div class="th-body"><div class="th-co">NVDA</div><div class="th-cond">数据中心收入增速 &lt; 20%</div><div class="th-when">未触发 · 上季 +73%</div></div>
-      </div>
+      <div id="exitDiscipline" style="padding:8px 16px 12px"></div>
     </div>
   </div>
 
@@ -1606,8 +1580,27 @@ async function renderBoardCatalysts(){
     document.getElementById('boardCatMeta').textContent=upcoming.length+' 个即将 · '+past.length+' 个已验证';
   }catch(e){ box.innerHTML='<div style="font-size:12px;color:var(--faint)">加载失败</div>'; }
 }
-function setBoard(k){curBoard=k;renderChips();renderVal();renderRatios();renderCharts();renderBoardCatalysts();}
-async function initBoard(){await loadBoard();renderChips();renderVal();renderRatios();renderCharts();renderHeat();renderBoardCatalysts();}
+async function renderExitDiscipline(){
+  const box=document.getElementById('exitDiscipline');
+  if(!box) return;
+  try{
+    const ts=await (await fetch('/api/theses/'+curBoard)).json();
+    if(!ts||!ts.length){ box.innerHTML='<div style="font-size:12px;color:var(--faint);padding:8px 0">尚未生成退出纪律（完成一次价值投资分析或风险评估后自动填充）</div>'; document.getElementById('exitMeta').textContent='风控专员'; return; }
+    const items=ts.slice(0,5);
+    let h='<div style="font-size:10px;color:var(--risk);font-weight:700;margin-bottom:8px;letter-spacing:.5px">任何一条兑现 → 召开紧急会议重新评估</div>';
+    h+=items.map((t,i)=>{
+      const cond=t.condition||t.threshold||'';
+      const ind=t.indicator||'';
+      return '<div style="display:flex;align-items:baseline;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04)"><span style="font-size:12px;color:var(--risk);font-weight:700;min-width:16px">'+(i+1)+'</span><div style="flex:1"><div style="font-size:12px;color:var(--txt);line-height:1.6">'+cond+'</div>'+(ind?'<div style="font-size:10.5px;color:var(--dim);margin-top:2px">观察指标：'+ind+'</div>':'')+'</div></div>';
+    }).join('');
+    const src=ts[0].check_frequency||'';
+    h+='<div style="font-size:10px;color:var(--faint);margin-top:8px">来源：最近一次分析 · 检查频率 '+(src||'季度')+'</div>';
+    box.innerHTML=h;
+    document.getElementById('exitMeta').textContent=items.length+' 条纪律';
+  }catch(e){ box.innerHTML='<div style="font-size:12px;color:var(--faint)">加载失败</div>'; }
+}
+function setBoard(k){curBoard=k;renderChips();renderVal();renderRatios();renderCharts();renderBoardCatalysts();renderExitDiscipline();}
+async function initBoard(){await loadBoard();renderChips();renderVal();renderRatios();renderCharts();renderHeat();renderBoardCatalysts();renderExitDiscipline();}
 
 
 /* ══ CATALYST DATA & RENDER ══ */
@@ -1638,7 +1631,7 @@ async function renderBriefing(skipLatest){
   const bc=(b&&b.content)?b.content:b;
   if(!bc){ card.innerHTML='<div class="label">CEO 摘要</div><h2>尚未生成晨报</h2><div class="summary">点右上「↻ 更新晨报」生成今日晨报（联网采集被追踪企业与产业动态，约 2-3 分钟）。</div>'; renderBriefingNews(null); return; }
   const priorities=(bc.priorities||[]).map(p=>'<div style="font-size:12.5px;color:var(--dim);line-height:1.7;padding:2px 0">• '+p+'</div>').join('');
-  const nA=(bc.alerts||[]).length, nC=(bc.catalysts||[]).length;
+  const nC=(bc.catalysts||[]).length;
   const nc=bc.data_status?bc.data_status.company_count:'—';
   const nCompany=(bc.company_news||[]).length, nIndustry=(bc.industry_news||[]).length;
   card.innerHTML=
@@ -1649,7 +1642,6 @@ async function renderBriefing(skipLatest){
       '<div class="ceo-stat"><div class="v">'+nc+'</div><div class="k">监控公司</div></div>'+
       '<div class="ceo-stat"><div class="v">'+nCompany+'</div><div class="k">企业动态</div></div>'+
       '<div class="ceo-stat"><div class="v">'+nIndustry+'</div><div class="k">产业动态</div></div>'+
-      '<div class="ceo-stat"><div class="v" style="color:'+(nA>0?'var(--risk)':'var(--down)')+'">'+nA+'</div><div class="k">预警</div></div>'+
       '<div class="ceo-stat"><div class="v g">'+nC+'</div><div class="k">催化剂</div></div>'+
     '</div>';
   renderBriefingNews(bc);
