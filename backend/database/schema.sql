@@ -235,3 +235,127 @@ CREATE TABLE IF NOT EXISTS meeting_messages (
     content      TEXT,
     created_at   TEXT DEFAULT (datetime('now','localtime'))
 );
+
+-- ============================================================
+-- 产业追踪与传导（Phase 1：产业管理 + 链条地图）
+-- 设计文档：docs/design/2026-07-26-产业追踪与传导设计.md
+-- ============================================================
+
+-- ── 产业主表（用户管理：我追踪哪些产业）──────────────────
+CREATE TABLE IF NOT EXISTS industries (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL UNIQUE,       -- 半导体、AI算力、云计算
+    scope       TEXT,                       -- 覆盖范围描述
+    status      TEXT DEFAULT 'active',      -- active / archived
+    created_at  TEXT DEFAULT (datetime('now','localtime')),
+    updated_at  TEXT DEFAULT (datetime('now','localtime'))
+);
+
+-- ── 产业档案（每次分析/导入产生一个版本）────────────────
+CREATE TABLE IF NOT EXISTS industry_profiles (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    industry_id     INTEGER NOT NULL REFERENCES industries(id) ON DELETE CASCADE,
+    mode            TEXT NOT NULL,          -- initiation / monthly / flash / import
+    source_path     TEXT,                   -- 导入时的原始文件路径
+    analyzed_at     TEXT,                   -- 分析日期
+    sentiment       TEXT,                   -- 扩张/复苏/筑底/收缩
+    cycle_position  TEXT,                   -- 周期位置描述
+    thesis          TEXT,                   -- 一句话核心论点
+    falsifiable     TEXT,                   -- 可证伪条件（JSON 数组）
+    key_indicators  TEXT,                   -- 关键指标（JSON: [{name, type, current}]）
+    report_markdown TEXT,                   -- 完整报告全文
+    created_at      TEXT DEFAULT (datetime('now','localtime'))
+);
+
+-- ── 链条（一个产业可以有多条子链）──────────────────────
+CREATE TABLE IF NOT EXISTS industry_chains (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    industry_id     INTEGER NOT NULL REFERENCES industries(id) ON DELETE CASCADE,
+    chain_name      TEXT NOT NULL,          -- "AI算力链" / "手机链"
+    description     TEXT,
+    is_primary      INTEGER DEFAULT 0,     -- 是否主链
+    created_at      TEXT DEFAULT (datetime('now','localtime')),
+    updated_at      TEXT DEFAULT (datetime('now','localtime')),
+    UNIQUE(industry_id, chain_name)
+);
+
+-- ── 链条节点 ──────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS chain_nodes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    chain_id    INTEGER NOT NULL REFERENCES industry_chains(id) ON DELETE CASCADE,
+    node_name   TEXT NOT NULL,
+    layer       TEXT,                       -- 上游/中游/下游/终端
+    node_order  INTEGER,
+    description TEXT,
+    UNIQUE(chain_id, node_name)
+);
+
+-- ── 链条连接（传导关系）────────────────────────────────
+CREATE TABLE IF NOT EXISTS chain_edges (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    chain_id        INTEGER NOT NULL REFERENCES industry_chains(id) ON DELETE CASCADE,
+    from_node_id    INTEGER NOT NULL REFERENCES chain_nodes(id) ON DELETE CASCADE,
+    to_node_id      INTEGER NOT NULL REFERENCES chain_nodes(id) ON DELETE CASCADE,
+    mechanism       TEXT,                   -- 产能约束/价格传导/订单拉动/技术依赖/政策管制
+    normal_lag      TEXT,                   -- "1-2季度"
+    strength        TEXT,                   -- 强/中/弱
+    note            TEXT,
+    UNIQUE(chain_id, from_node_id, to_node_id)
+);
+
+-- ── 节点玩家（公司映射）────────────────────────────────
+CREATE TABLE IF NOT EXISTS node_players (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    node_id         INTEGER NOT NULL REFERENCES chain_nodes(id) ON DELETE CASCADE,
+    company_id      INTEGER REFERENCES companies(id) ON DELETE SET NULL,
+    company_name    TEXT NOT NULL,
+    ticker          TEXT,
+    market_share    TEXT,
+    role_note       TEXT,
+    UNIQUE(node_id, ticker)
+);
+
+-- ============================================================
+-- 产业追踪与传导（Phase 3：扰动事件 + 传导记录）
+-- ============================================================
+
+-- ── 扰动事件（改变链条上某节点供需/价格/产能的事件）────
+CREATE TABLE IF NOT EXISTS transmission_events (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    industry_id     INTEGER NOT NULL REFERENCES industries(id) ON DELETE CASCADE,
+    node_id         INTEGER REFERENCES chain_nodes(id) ON DELETE SET NULL,
+    event_date      TEXT,
+    title           TEXT NOT NULL,
+    description     TEXT,
+    source          TEXT,                   -- 晨报/新闻/财报/催化剂/手动
+    status          TEXT DEFAULT 'active',  -- active/monitoring/resolved/noise
+    created_at      TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_transmission_events_status ON transmission_events(status);
+
+-- ── 传导记录（事件沿链条传到具体公司的推理记录）────────
+CREATE TABLE IF NOT EXISTS transmission_records (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id            INTEGER NOT NULL REFERENCES transmission_events(id) ON DELETE CASCADE,
+    chain_id            INTEGER NOT NULL REFERENCES industry_chains(id) ON DELETE CASCADE,
+    -- 传导路径（经过的节点 ID 序列）
+    path_nodes          TEXT,               -- JSON: [3,5,7,9]
+    -- 影响目标
+    target_company_id   INTEGER REFERENCES companies(id) ON DELETE CASCADE,
+    target_node_id      INTEGER REFERENCES chain_nodes(id) ON DELETE SET NULL,
+    -- 传导判断
+    direction           TEXT,               -- 正面/负面/中性
+    strength            TEXT,               -- 强/中/弱
+    lag                 TEXT,               -- 预计时滞
+    mechanism           TEXT,               -- 传导机制
+    hedge               TEXT,               -- 对冲/替代因素
+    -- 生命周期
+    status              TEXT DEFAULT 'predicted',  -- predicted/confirming/confirmed/faded/falsified
+    predicted_at        TEXT DEFAULT (datetime('now','localtime')),
+    resolved_at         TEXT,
+    resolution_note     TEXT,
+    -- 行动含义
+    action_hint         TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_transmission_records_status ON transmission_records(status);
+CREATE INDEX IF NOT EXISTS idx_transmission_records_company ON transmission_records(target_company_id);

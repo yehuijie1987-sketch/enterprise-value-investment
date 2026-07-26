@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """产业深度分析：产业研究员智能体遵循 industry-analyst skill 框架，
-产出完整产业深度分析报告（DOCX）+ 结构化产业分析（回灌 industry_context）。
+产出完整产业深度分析报告（DOCX）+ 结构化产业分析（回灌产业追踪新表）。
 
 产业→公司映射用 C 方案：智能体识别 key_players + 现有分组(group_name)兜底。
 """
@@ -19,18 +19,27 @@ INDUSTRY_FRAMEWORK_PATH = Path.home() / ".codex/skills/industry-analyst/referenc
 # 产业分析结构化输出契约
 INDUSTRY_SCHEMA = {
     "industry": "产业名称",
-    "sentiment": "景气状态：扩张/复苏/筑底/收缩",
-    "sentiment_detail": "景气说明（2-3句）",
-    "cycle_position": "周期位置",
-    "value_chain": "产业链结构（上游→中游→下游）",
-    "key_players": [{"name": "公司名", "ticker": "代码", "position": "产业链位置", "thesis": "核心判断"}],
-    "key_indicators": [{"name": "指标名", "current": "当前值", "signal": "领先/同步/滞后"}],
+    "scope": "覆盖范围",
+    "analyzed_at": "YYYY-MM-DD",
+    "sentiment": "扩张/复苏/筑底/收缩",
+    "cycle_position": "周期位置（一句话）",
+    "thesis": "一句话核心论点",
+    "falsifiable": ["可证伪条件1", "可证伪条件2"],
+    "key_indicators": [{"name": "指标名", "type": "领先/同步/滞后", "current": "当前值"}],
+    "chains": [
+        {
+            "chain_name": "子链名称（如AI算力链）",
+            "description": "这条链的核心逻辑（一句话）",
+            "is_primary": True,
+            "nodes": [{"name": "节点名", "layer": "上游/中游/下游/终端", "order": 1}],
+            "edges": [{"from": "节点A", "to": "节点B", "mechanism": "产能约束/价格传导/订单拉动/技术依赖/政策管制", "lag": "时滞", "strength": "强/中/弱", "note": "补充"}],
+            "players": [{"node": "节点名", "name": "公司名", "ticker": "代码", "share": "市占率", "note": "角色说明"}]
+        }
+    ],
     "drivers": ["驱动因素"],
     "risks": ["风险"],
     "catalysts": [{"date": "日期", "event": "事件", "direction": "正面/负面"}],
-    "industry_thesis": "产业核心判断（2-3句）",
-    "report_markdown": "完整产业深度报告（markdown，按框架15章）",
-    "analyzed_at": "YYYY-MM-DD",
+    "report_markdown": "完整产业深度报告（markdown，按框架15章，3000-6000字）",
 }
 
 
@@ -61,7 +70,11 @@ def industry_analyze(industry):
 {schema_json}
 
 其中：
-- key_players：识别产业链关键玩家（公司名 + 股票代码 + 产业链位置 + 核心判断），尽量给准确代码
+- chains：识别该产业的主要子链（如AI算力链、手机链等），每条链 5-8 个节点
+- chains[].nodes：节点粒度以"能区分传导路径"为准，不要太细也不要太粗
+- chains[].edges：节点间的传导关系，必须标注机制（产能约束/价格传导/订单拉动/技术依赖/政策管制）、时滞、强度
+- chains[].players：每个节点上的关键公司（名称+代码+市占率），ticker 尽量准确
+- falsifiable：2-4 个可证伪条件
 - report_markdown：完整的产业深度报告（markdown 格式，按框架章节组织，3000-6000字）
 - 最终的 JSON 直接作为最后回复输出，不要 markdown 代码块标记。"""
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -145,58 +158,19 @@ def generate_industry_docx(industry, analysis):
     return str(out_path)
 
 
-def backfill_industry_context(industry, analysis):
-    """C方案回灌：智能体识别的 key_players + 现有分组(group_name)兜底 → 更新这些公司的 industry_context。"""
-    conn = get_conn()
-    # 收集目标公司 ticker：key_players（智能体识别）
-    tickers = set()
-    for p in analysis.get("key_players", []):
-        tk = (p.get("ticker") or "").strip()
-        if tk:
-            tickers.add(tk)
-    # 分组兜底：找 group_name 含产业关键词的公司
-    industry_keywords = [industry]
-    for kw in industry_keywords:
-        for r in conn.execute("SELECT ticker FROM companies WHERE group_name LIKE ?", (f"%{kw}%",)):
-            tickers.add(r["ticker"])
-    # 更新每个公司的 industry_context
-    updated = []
-    for tk in tickers:
-        co = conn.execute("SELECT id FROM companies WHERE ticker=?", (tk,)).fetchone()
-        if not co:
-            continue
-        # 找该公司在 key_players 里的位置/判断
-        position, thesis = "", analysis.get("industry_thesis", "")
-        for p in analysis.get("key_players", []):
-            if (p.get("ticker") or "").strip() == tk:
-                position = p.get("position", "")
-                thesis = p.get("thesis", thesis)
-                break
-        conn.execute("""INSERT INTO industry_context
-            (company_id, industry, sentiment, sentiment_detail, chain_position,
-             transmission_direction, transmission_strength, transmission_lag, transmission_path,
-             bottleneck, key_indicators, industry_thesis, industry_risks, source_job, updated_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now','localtime'))
-            ON CONFLICT(company_id) DO UPDATE SET
-              industry=excluded.industry, sentiment=excluded.sentiment, sentiment_detail=excluded.sentiment_detail,
-              chain_position=excluded.chain_position, industry_thesis=excluded.industry_thesis,
-              industry_risks=excluded.industry_risks, source_job=excluded.source_job, updated_at=datetime('now','localtime')""",
-            (co["id"], analysis.get("industry"), analysis.get("sentiment"), analysis.get("sentiment_detail"),
-             position, "正面", "强", "见产业报告", analysis.get("value_chain", ""),
-             "", json.dumps(analysis.get("key_indicators", []), ensure_ascii=False),
-             thesis, json.dumps(analysis.get("risks", []), ensure_ascii=False),
-             f"industry:{industry}"))
-        updated.append(tk)
-    conn.commit()
-    conn.close()
-    return updated
-
 
 def run_industry_analysis(industry):
-    """完整产业深度分析流程：分析 → DOCX 报告 → 回灌。返回 {analysis, report_path, updated_companies}。"""
+    """完整产业深度分析流程：分析 → DOCX 报告 → 结构化入库（链条地图）。
+
+    返回 {analysis, report_path, industry_id}。
+    新版使用 industry_tracking.save_industry_profile 入库，通过产业追踪新表入库。
+    """
+    from services.industry_tracking import save_industry_profile
+
     analysis = industry_analyze(industry)
     analysis["industry"] = analysis.get("industry", industry)
     analysis["analyzed_at"] = analysis.get("analyzed_at", datetime.datetime.now().strftime("%Y-%m-%d"))
     report_path = generate_industry_docx(industry, analysis)
-    updated = backfill_industry_context(industry, analysis)
-    return {"analysis": analysis, "report_path": report_path, "updated_companies": updated}
+    # 新版入库：写入 industries + profiles + chains + nodes + edges + players
+    industry_id = save_industry_profile(analysis, source_path=f"ai_analysis:{industry}")
+    return {"analysis": analysis, "report_path": report_path, "industry_id": industry_id}

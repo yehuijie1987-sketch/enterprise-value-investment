@@ -177,15 +177,23 @@ def _gather_company_context_full(ticker):
     f = conn.execute("SELECT * FROM current_facts WHERE company_id=?", (cid,)).fetchone()
     fins = conn.execute("""SELECT period,revenue,gross_margin,operating_margin,net_margin,roe
         FROM financial_history WHERE company_id=? ORDER BY period DESC LIMIT 4""", (cid,)).fetchall()
-    ind = conn.execute("SELECT * FROM industry_context WHERE company_id=?", (cid,)).fetchone()
     conn.close()
     lines = [f"公司：{co['name']}（{ticker}，{co['group_name']}，报告币种 {co['report_currency']}）"]
     if f:
         lines.append(f"现价 {f['price']} {f['currency']} | PE {f['pe_ttm']} | PB {f['pb']} | ROE {f['roe']}% | 毛利率 {f['gross_margin']}% | 市值 {round((f['market_cap'] or 0)/1e9,1)}B")
     if fins:
         lines.append("近四季：" + "；".join(f"{r['period']}营收{round(r['revenue']/1e8,1) if r['revenue'] else '?'}亿/毛利{r['gross_margin']}%/净利{r['net_margin']}%" for r in fins))
-    if ind:
-        lines.append(f"产业：{ind['industry']}（景气{ind['sentiment']}）| 传导{ind['transmission_direction']}/{ind['transmission_strength']} | 瓶颈：{ind['bottleneck']}")
+    # 新版：从产业链条地图读取（替代旧 industry_context 表）
+    try:
+        from services.industry_tracking import get_company_industry_context, get_company_transmissions
+        positions = get_company_industry_context(cid)
+        for cp in (positions or []):
+            lines.append(f"产业链位置：{cp['industry_name']} / {cp['chain_name']} / {cp['node_name']}（市占{cp.get('market_share','')}）")
+        signals = get_company_transmissions(cid, active_only=True)
+        for s in (signals or [])[:3]:
+            lines.append(f"⚡传导信号：[{s['industry_name']}] {s['event_title']} → {s['direction']}/{s['strength']}（{s.get('action_hint','')}）")
+    except ImportError:
+        pass
     # 实时拉取 yfinance 完整财务数据（真实值，报告应优先引用这些具体数字）
     try:
         rich = _fetch_rich_data(ticker)
@@ -323,19 +331,43 @@ def _tool_company_financials(args):
 
 
 def _tool_industry_context(args):
+    """查询公司的产业链位置与传导信号（新版：读链条地图）。"""
     ticker = args.get("ticker", "")
     conn = get_conn()
-    co = conn.execute("SELECT id FROM companies WHERE ticker=?", (ticker,)).fetchone()
+    co = conn.execute("SELECT id, name FROM companies WHERE ticker=?", (ticker,)).fetchone()
     if not co:
         conn.close(); return f"{ticker} 不在追踪列表"
-    ind = conn.execute("SELECT * FROM industry_context WHERE company_id=?", (co["id"],)).fetchone()
+    cid = co["id"]
     conn.close()
-    if not ind:
-        return f"{ticker} 暂无产业交接数据"
-    return (f"产业：{ind['industry']}（景气：{ind['sentiment']} — {ind['sentiment_detail']}）\n"
-            f"产业链位置：{ind['chain_position']}\n"
-            f"传导：{ind['transmission_direction']}/{ind['transmission_strength']}/时滞{ind['transmission_lag']}\n"
-            f"传导路径：{ind['transmission_path']}\n瓶颈：{ind['bottleneck']}\n产业判断：{ind['industry_thesis']}")
+    try:
+        from services.industry_tracking import get_company_industry_context, get_company_transmissions, list_industries
+    except ImportError:
+        return f"{ticker} 暂无产业数据（产业追踪模块未加载）"
+    # 产业链位置
+    positions = get_company_industry_context(cid)
+    if not positions:
+        return f"{ticker}（{co['name']}）暂无产业链位置数据。已追踪产业：{', '.join(i['name'] for i in list_industries())}"
+    lines = [f"=== {co['name']}（{ticker}）产业链位置 ==="]
+    for cp in positions:
+        lines.append(f"• {cp['industry_name']} / {cp['chain_name']} / {cp['node_name']}（市占{cp.get('market_share','')}）")
+    # 产业景气
+    seen_industries = set()
+    for cp in positions:
+        iid = cp['industry_id']
+        if iid not in seen_industries:
+            seen_industries.add(iid)
+            conn2 = get_conn()
+            prof = conn2.execute("SELECT sentiment, thesis FROM industry_profiles WHERE industry_id=? ORDER BY id DESC LIMIT 1", (iid,)).fetchone()
+            conn2.close()
+            if prof:
+                lines.append(f"  景气：{prof['sentiment']} | 论点：{prof['thesis'][:60]}")
+    # 活跃传导信号
+    signals = get_company_transmissions(cid, active_only=True)
+    if signals:
+        lines.append("=== 活跃传导信号 ===")
+        for s in signals[:5]:
+            lines.append(f"⚡ [{s['industry_name']}/{s['chain_name']}] {s['event_title']} → {s['direction']}/{s['strength']}（{s.get('action_hint','')}）")
+    return "\n".join(lines)
 
 
 def _execute_tool(name, args):
@@ -669,14 +701,41 @@ def _today():
 
 
 def get_industry_context(ticker):
-    """读取公司的产业→公司结构化交接（行业研究员产出）。"""
+    """读取公司的产业链位置（新版：从链条地图读取，兼容旧接口）。"""
     conn = get_conn()
+    co = conn.execute("SELECT id FROM companies WHERE ticker=?", (ticker,)).fetchone()
+    conn.close()
+    if not co:
+        return None
     try:
-        r = conn.execute("""SELECT ic.* FROM industry_context ic
-            JOIN companies c ON c.id=ic.company_id WHERE c.ticker=?""", (ticker,)).fetchone()
-        return dict(r) if r else None
-    finally:
-        conn.close()
+        from services.industry_tracking import get_company_industry_context, get_company_transmissions
+        positions = get_company_industry_context(co["id"])
+        if not positions:
+            return None
+        # 兼容旧格式：取第一个位置构造类似旧 industry_context 的 dict
+        primary = positions[0]
+        conn2 = get_conn()
+        prof = conn2.execute("SELECT sentiment, cycle_position, thesis FROM industry_profiles WHERE industry_id=? ORDER BY id DESC LIMIT 1",
+                             (primary["industry_id"],)).fetchone()
+        conn2.close()
+        signals = get_company_transmissions(co["id"], active_only=True)
+        signal_text = ""
+        if signals:
+            signal_text = "；".join(f"{s['event_title']}→{s['direction']}/{s['strength']}" for s in signals[:3])
+        return {
+            "industry": primary["industry_name"],
+            "sentiment": prof["sentiment"] if prof else "",
+            "sentiment_detail": prof["cycle_position"] if prof else "",
+            "chain_position": f"{primary['chain_name']} / {primary['node_name']}",
+            "transmission_direction": signal_text.split("→")[1].split("/")[0] if signal_text else "见传导记录",
+            "transmission_strength": signal_text.split("/")[1].split("；")[0] if signal_text else "见传导记录",
+            "transmission_lag": "见传导记录",
+            "transmission_path": "；".join(f"{p['industry_name']}/{p['chain_name']}/{p['node_name']}" for p in positions),
+            "bottleneck": "",
+            "industry_thesis": prof["thesis"] if prof else "",
+        }
+    except ImportError:
+        return None
 
 
 def build_prompt(ticker, name, market, report_ccy, currency, task_type, job_id):
@@ -1005,30 +1064,27 @@ def _ingest(conn, ctx, result, result_path):
     job_id = ctx["job_id"]
     cfg = TASK_CONFIG[ctx["task_type"]]
 
-    # 0. 产业→公司交接：写入 industry_context（演练缺口#2）
+    # 0. 产业→公司交接：写入新版产业追踪表（替代旧 industry_context）
     if ctx["task_type"] == "industry_handoff":
-        ki = result.get("key_indicators")
-        ir = result.get("industry_risks")
-        conn.execute("""INSERT INTO industry_context
-            (company_id,industry,sentiment,sentiment_detail,chain_position,
-             transmission_direction,transmission_strength,transmission_lag,transmission_path,
-             bottleneck,key_indicators,industry_thesis,industry_risks,source_job,updated_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            ON CONFLICT(company_id) DO UPDATE SET
-              industry=excluded.industry, sentiment=excluded.sentiment, sentiment_detail=excluded.sentiment_detail,
-              chain_position=excluded.chain_position, transmission_direction=excluded.transmission_direction,
-              transmission_strength=excluded.transmission_strength, transmission_lag=excluded.transmission_lag,
-              transmission_path=excluded.transmission_path, bottleneck=excluded.bottleneck,
-              key_indicators=excluded.key_indicators, industry_thesis=excluded.industry_thesis,
-              industry_risks=excluded.industry_risks, source_job=excluded.source_job,
-              updated_at=datetime('now','localtime')""",
-            (cid, result.get("industry"), result.get("sentiment"), result.get("sentiment_detail"),
-             result.get("chain_position"), result.get("transmission_direction"), result.get("transmission_strength"),
-             result.get("transmission_lag"), result.get("transmission_path"), result.get("bottleneck"),
-             json.dumps(ki, ensure_ascii=False) if ki else None, result.get("industry_thesis"),
-             json.dumps(ir, ensure_ascii=False) if ir else None, job_id, _now()))
-        conn.commit()
-        return  # 产业交接只回灌 industry_context，不回灌估值/证伪
+        try:
+            from services.industry_tracking import save_industry_profile
+            # 构造新 schema 格式
+            profile_data = {
+                "industry": result.get("industry", ""),
+                "scope": result.get("chain_position", ""),
+                "analyzed_at": _today(),
+                "sentiment": result.get("sentiment", ""),
+                "cycle_position": result.get("sentiment_detail", ""),
+                "thesis": result.get("industry_thesis", ""),
+                "falsifiable": [],
+                "key_indicators": result.get("key_indicators", []),
+                "chains": [],
+                "report_markdown": "",
+            }
+            save_industry_profile(profile_data, source_path=f"industry_handoff:{job_id}")
+        except Exception:
+            pass  # 新表写入失败不阻塞
+        return  # 产业交接不回灌估值/证伪
 
     # 1. 估值叠加（仅价值投资/财报任务有估值结论）
     if result.get("intrinsic_value") is not None or result.get("rating"):
@@ -1113,7 +1169,7 @@ def _index_report(conn, ctx, result, result_path):
 
 
 def approve_report(report_id):
-    """用户审阅通过 → 回灌数据库（valuations/theses/industry_context/catalysts），标记 approved。"""
+    """用户审阅通过 → 回灌数据库（valuations/theses/catalysts + 产业追踪新表），标记 approved。"""
     conn = get_conn()
     try:
         row = conn.execute("SELECT * FROM reports WHERE id=?", (report_id,)).fetchone()

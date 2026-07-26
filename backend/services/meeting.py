@@ -28,7 +28,7 @@ SPEAKER_SKILLS = {"industry": "industry-analyst", "financial": "financial-analys
                   "valuation": "value-investment-analyst", "risk": "risk-controller"}
 
 _ROLE_FOCUS = {
-    "industry": "行业研究员：看产业景气、产业链位置、需求传导、竞争格局。",
+    "industry": "行业研究员：看产业景气、产业链位置、需求传导、竞争格局。你有产业链条地图数据（公司上下文中的'产业链位置'和'⚡传导信号'），请基于这些结构化数据分析，不要泛泛而谈。",
     "financial": "财务分析师：看营收/利润趋势、毛利率、现金流、盈利质量。",
     "valuation": "估值分析师：看 PE/PB/ROE、内在价值、安全边际、贵不贵。",
     "risk": "风控专员：专挑风险、反驳乐观、压力测试、可证伪条件。你是反对派。",
@@ -108,7 +108,6 @@ def _gather_company_context(ticker):
     f = conn.execute("SELECT * FROM current_facts WHERE company_id=?", (cid,)).fetchone()
     fins = conn.execute("""SELECT period,revenue,gross_margin,net_margin FROM financial_history
         WHERE company_id=? ORDER BY period DESC LIMIT 4""", (cid,)).fetchall()
-    ind = conn.execute("SELECT * FROM industry_context WHERE company_id=?", (cid,)).fetchone()
     conn.close()
 
     lines = [f"公司：{co['name']}（{ticker}，{co['group_name']}）"]
@@ -117,8 +116,22 @@ def _gather_company_context(ticker):
     if fins:
         trend = "；".join(f"{r['period']}营收{round(r['revenue']/1e8,1) if r['revenue'] else '?'}亿/毛利{r['gross_margin']}%" for r in fins)
         lines.append(f"近四季：{trend}")
-    if ind:
-        lines.append(f"产业：{ind['industry']}（景气{ind['sentiment']}）| 链位置：{ind['chain_position']} | 传导：{ind['transmission_direction']}/{ind['transmission_strength']} | 瓶颈：{ind['bottleneck']}")
+
+    # 新版：从产业链条地图读取公司位置（替代旧 industry_context 表）
+    try:
+        from services.industry_tracking import get_company_industry_context, get_company_transmissions
+        chain_positions = get_company_industry_context(cid)
+        if chain_positions:
+            for cp in chain_positions:
+                lines.append(f"产业链位置：{cp['industry_name']} / {cp['chain_name']} / {cp['node_name']}（市占{cp.get('market_share','')}）")
+        # 活跃传导信号
+        signals = get_company_transmissions(cid, active_only=True)
+        if signals:
+            for s in signals[:3]:
+                lines.append(f"⚡传导信号：[{s['industry_name']}] {s['event_title']} → {s['direction']}/{s['strength']}（{s.get('action_hint','')}）")
+    except ImportError:
+        pass
+
     return "\n".join(lines)
 
 

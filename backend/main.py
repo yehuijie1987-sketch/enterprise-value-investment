@@ -135,7 +135,7 @@ def index():
               'window.addEventListener("load",()=>{navigator.serviceWorker.register("/sw.js").catch(()=>{});});'
               '}</script>')
     html = html.replace("</body>", sw_reg + "\n</body>", 1)
-    return HTMLResponse(html)
+    return HTMLResponse(html, headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"})
 
 
 @app.get("/api/companies")
@@ -253,6 +253,15 @@ def fact(ticker: str):
     return rows[0]
 
 
+@app.get("/api/catalysts/upcoming")
+def upcoming_catalysts():
+    """未来 30 天的催化剂事件（晨报/看板用）。"""
+    return q("""SELECT c.date, c.event, c.direction, c.source_job, co.ticker, co.name as company_name
+                 FROM catalysts c LEFT JOIN companies co ON co.id=c.company_id
+                 WHERE c.date >= date('now') AND c.date <= date('now','+30 days')
+                 ORDER BY c.date LIMIT 20""")
+
+
 @app.get("/api/catalysts/{ticker}")
 def company_catalysts(ticker: str):
     """按公司取一年内全部催化剂（过去14天已验证 + 未来365天即将发生），看板用。"""
@@ -344,6 +353,16 @@ def valuations():
                        v.value_low, v.value_high, v.prob_weighted_value, v.safety_margin,
                        v.wacc, v.currency, v.key_conclusion, v.analyzed_at
                 FROM valuations v JOIN companies c ON c.id=v.company_id""")
+
+
+@app.get("/api/theses-companies")
+def theses_companies():
+    """有退出纪律（可证伪条件）的公司列表 + 各自条数与预警数。"""
+    return q("""SELECT c.ticker, c.name, c.tracking_level,
+                    COUNT(*) as total,
+                    SUM(CASE WHEN t.status IN ('near','triggered') THEN 1 ELSE 0 END) as alerts
+                 FROM theses t JOIN companies c ON c.id=t.company_id
+                 GROUP BY c.id ORDER BY alerts DESC, total DESC""")
 
 
 @app.get("/api/theses/{ticker}")
@@ -503,22 +522,67 @@ def report_discard(report_id: int):
     return orchestrator.discard_report(report_id)
 
 
-# ══════════ 产业→公司交接 ══════════
+# ══════════ 产业追踪与传导 ══════════
 @app.get("/api/industry-context/{ticker}")
 def industry_context(ticker: str):
-    """某公司的产业→公司结构化交接（行业研究员产出）。"""
-    rows = q("""SELECT ic.*, c.name, c.ticker FROM industry_context ic
-                JOIN companies c ON c.id=ic.company_id WHERE c.ticker=?""", (ticker,))
-    if not rows:
-        raise HTTPException(404, f"{ticker} 尚无产业交接数据，请先发起 industry_handoff 分析")
-    return rows[0]
+    """某公司的产业链位置与传导信号（新版：读链条地图）。"""
+    from services.industry_tracking import get_company_industry_context, get_company_transmissions
+    conn = get_conn()
+    co = conn.execute("SELECT id, name FROM companies WHERE ticker=?", (ticker,)).fetchone()
+    conn.close()
+    if not co:
+        raise HTTPException(404, f"{ticker} 不在追踪列表")
+    positions = get_company_industry_context(co["id"])
+    signals = get_company_transmissions(co["id"], active_only=True)
+    if not positions:
+        raise HTTPException(404, f"{ticker} 尚无产业链位置数据，请先导入产业报告")
+    return {"ticker": ticker, "name": co["name"], "chain_positions": positions, "transmission_signals": signals}
 
 
 @app.get("/api/industry-context")
 def industry_contexts():
-    """全部公司的产业交接。"""
-    return q("""SELECT ic.*, c.name, c.ticker FROM industry_context ic
-                JOIN companies c ON c.id=ic.company_id ORDER BY c.id""")
+    """全部有产业链位置的公司。"""
+    from services.industry_tracking import get_company_industry_context
+    conn = get_conn()
+    companies = conn.execute("SELECT id, ticker, name FROM companies ORDER BY id").fetchall()
+    conn.close()
+    result = []
+    for co in companies:
+        positions = get_company_industry_context(co["id"])
+        if positions:
+            result.append({"ticker": co["ticker"], "name": co["name"], "chain_positions": positions})
+    return result
+
+
+@app.get("/api/industries")
+def industries_list():
+    """产业列表。"""
+    from services.industry_tracking import list_industries
+    return list_industries()
+
+
+@app.get("/api/industries/{industry_id}/map")
+def industry_map(industry_id: int):
+    """产业链条地图。"""
+    from services.industry_tracking import get_industry_map
+    try:
+        return get_industry_map(industry_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.get("/api/transmission-events")
+def transmission_events(status: str = None):
+    """扰动事件列表。"""
+    from services.industry_tracking import list_events
+    return list_events(status=status)
+
+
+@app.get("/api/transmission-records")
+def transmission_records(status: str = None):
+    """传导记录列表。"""
+    from services.industry_tracking import list_transmissions
+    return list_transmissions(status=status)
 
 
 # ══════════ 财报发布提醒 ══════════
@@ -673,6 +737,42 @@ def meeting_close(mid: str):
 # ══════════ 产业深度分析 ══════════
 class IndustryReq(BaseModel):
     industry: str   # 产业名，如"半导体"、"AI算力"、"新能源车"
+
+
+@app.post("/api/industry/import")
+async def industry_import_report(file: "UploadFile"):
+    """导入产业研究报告（DOCX/PDF/MD）→ LLM 结构化提取 → 入库链条地图。"""
+    import tempfile, shutil as _sh
+    from services.industry_tracking import import_industry_report as _import
+
+    # 保存上传文件到临时目录
+    suffix = Path(file.filename).suffix or ".docx"
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
+    try:
+        content = await file.read()
+        tmp.write(content)
+        tmp.flush()
+        tmp.close()
+
+        # 执行导入（LLM 提取 + 入库）
+        result = _import(tmp.name, auto_confirm=True)
+        if result.get("saved"):
+            ext = result.get("extracted", {})
+            return {
+                "status": "ok",
+                "industry_id": result["industry_id"],
+                "industry": ext.get("industry", ""),
+                "sentiment": ext.get("sentiment", ""),
+                "chains": len(ext.get("chains", [])),
+                "message": f"已导入「{ext.get('industry','')}」，{len(ext.get('chains',[]))} 条链",
+            }
+        else:
+            return {"status": "extracted", "extracted": result.get("extracted", {}),
+                    "message": "提取完成，待确认"}
+    except Exception as e:
+        raise HTTPException(500, f"导入失败：{str(e)[:200]}")
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
 
 
 @app.post("/api/industry/analyze")

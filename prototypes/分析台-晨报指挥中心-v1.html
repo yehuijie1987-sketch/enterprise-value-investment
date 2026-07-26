@@ -670,7 +670,7 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
   </div>
   <div class="hdr-right">
     <div class="mkt-status"><span class="mkt-dot"></span>美股已收盘</div>
-    <div class="date-chip">2026-07-20 周一 08:02</div>
+    <div class="date-chip" id="dateChip">--</div>
     <div class="ceo"><div class="ceo-av">C</div><span>CEO</span></div>
   </div>
 </header>
@@ -813,7 +813,10 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
     <div class="panel reveal" style="animation-delay:.2s" id="exitDisciplinePanel">
       <div class="panel-hd">
         <div class="panel-title"><span class="tick" style="background:var(--risk)"></span>退出纪律</div>
-        <div class="meta" id="exitMeta">风控专员</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <select id="exitTickerSelect" onchange="renderExitDiscipline(this.value)" style="background:var(--bg2);border:1px solid var(--line-strong);border-radius:7px;padding:5px 9px;color:var(--text);font-size:11.5px;font-family:var(--mono);outline:none;cursor:pointer;max-width:150px"></select>
+          <div class="meta" id="exitMeta">—</div>
+        </div>
       </div>
       <div id="exitDiscipline" style="padding:8px 16px 12px"></div>
     </div>
@@ -882,36 +885,38 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
 <!-- ═══ TRANSMIT VIEW (产业传导) ═══ -->
 <section class="transmit" id="transmitView">
   <div class="tx-toolbar">
-    <div class="chips" id="txChips" style="flex:1;margin-bottom:0"></div>
+    <div class="chips" id="txIndChips" style="flex:1;margin-bottom:0"></div>
     <button class="tx-analyze-btn" onclick="toggleAnalyzeForm()">◭ 发起产业分析</button>
+    <button class="tx-analyze-btn" style="background:linear-gradient(135deg,var(--financial),#b8860b);border-color:var(--financial)" onclick="document.getElementById('txImportFile').click()">📄 导入产业报告</button>
+    <input type="file" id="txImportFile" accept=".docx,.pdf,.md" style="display:none" onchange="importIndustryReport(this)">
     <div class="tx-analyze-form" id="txAnalyzeForm" style="display:none">
       <input id="txAnalyzeInput" placeholder="行业名，如：半导体 / AI算力 / 新能源车 / 创新药" onkeydown="if(event.key==='Enter')submitAnalyze()">
       <button class="tx-form-ok" onclick="submitAnalyze()">开始分析</button>
       <button class="tx-form-cancel" onclick="toggleAnalyzeForm(false)">取消</button>
     </div>
   </div>
-  <div class="transmit-grid">
-    <div class="panel" style="padding:20px 22px">
-      <div class="panel-title" style="margin-bottom:6px"><span class="tick" style="background:var(--industry)"></span>产业链传导图 · <span id="txCompany" style="color:var(--industry)"></span></div>
-      <div id="txMeta" class="tx-meta"></div>
-      <div style="font-size:11px;color:var(--faint);margin:10px 0 18px">从终端需求到本公司逐环传导 · 数据来自行业研究员产业交接</div>
-      <div class="chain" id="chain"></div>
+  <!-- 产业景气概览 -->
+  <div id="txProfile" style="display:flex;gap:16px;padding:10px 0 14px;flex-wrap:wrap;font-size:12px"></div>
+  <!-- 子链切换 -->
+  <div id="txChainTabs" style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap"></div>
+  <!-- 链条地图 -->
+  <div class="panel" style="padding:20px 22px;overflow-x:auto">
+    <div class="panel-title" style="margin-bottom:14px"><span class="tick" style="background:var(--industry)"></span>产业链条地图 · <span id="txChainTitle" style="color:var(--industry)"></span></div>
+    <div id="txChainFlow" style="display:flex;align-items:flex-start;gap:0;min-width:max-content"></div>
+  </div>
+  <!-- 传导信号 + 景气指标 -->
+  <div class="transmit-grid" style="margin-top:16px">
+    <div class="panel" style="padding:16px 18px">
+      <div class="panel-title" style="margin-bottom:11px"><span class="tick" style="background:var(--risk)"></span>⚡ 活跃传导信号</div>
+      <div id="txSignals"></div>
     </div>
     <div class="board-col">
       <div class="panel" style="padding:16px 18px">
-        <div class="panel-title" style="margin-bottom:11px"><span class="tick" style="background:var(--risk)"></span>瓶颈定位</div>
-        <div id="txBottleneck"></div>
-      </div>
-      <div class="panel" style="padding:16px 18px">
-        <div class="panel-title" style="margin-bottom:11px"><span class="tick" style="background:var(--financial)"></span>景气指标分层</div>
+        <div class="panel-title" style="margin-bottom:11px"><span class="tick" style="background:var(--financial)"></span>景气指标</div>
         <div id="txIndicators"></div>
       </div>
       <div class="panel" style="padding:16px 18px">
-        <div class="panel-title" style="margin-bottom:11px"><span class="tick" style="background:var(--risk)"></span>产业级风险</div>
-        <div id="txValidations"></div>
-      </div>
-      <div class="panel" style="padding:16px 18px">
-        <div class="panel-title" style="margin-bottom:11px"><span class="tick" style="background:var(--industry)"></span>行业研究员判断</div>
+        <div class="panel-title" style="margin-bottom:11px"><span class="tick" style="background:var(--industry)"></span>核心论点 & 可证伪</div>
         <div id="txNote" class="tx-note"></div>
       </div>
     </div>
@@ -945,18 +950,19 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
       <button onclick="closeImportReport()" style="background:none;border:none;color:var(--faint);font-size:18px;cursor:pointer">✕</button>
     </div>
     <form id="importForm" style="display:flex;flex-direction:column;gap:13px">
-      <div>
+      <div id="impTickerWrap">
         <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:5px">公司代码 *</label>
         <select id="impTicker" style="width:100%;background:var(--bg2);border:1px solid var(--line-strong);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;font-family:var(--mono);outline:none;cursor:pointer"></select>
       </div>
       <div>
         <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:5px">报告类型</label>
-        <select id="impType" style="width:100%;background:var(--bg2);border:1px solid var(--line-strong);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;outline:none;cursor:pointer">
+        <select id="impType" onchange="onImpTypeChange()" style="width:100%;background:var(--bg2);border:1px solid var(--line-strong);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;outline:none;cursor:pointer">
+          <option value="industry">产业研究报告</option>
           <option value="financial_trend">财报趋势分析</option>
           <option value="value_investment">价值投资分析</option>
           <option value="risk">风险评估</option>
-          <option value="industry">产业分析</option>
         </select>
+        <div id="impIndustryHint" style="font-size:11px;color:var(--industry);margin-top:6px;line-height:1.6">产业报告无需选择公司 — 系统自动识别产业名称、提取产业链结构并入库</div>
       </div>
       <div>
         <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:5px">报告标题（可选）</label>
@@ -980,28 +986,49 @@ async function openImportReport(){
     sel.innerHTML=COMPANIES_LIST.map(c=>'<option value="'+c.ticker+'">'+c.ticker+' · '+c.name+'</option>').join('');
   }
   document.getElementById('impMsg').textContent='';
+  onImpTypeChange();
 }
 function closeImportReport(){document.getElementById('importReportModal').style.display='none';}
 document.getElementById('importReportModal').addEventListener('click',function(e){if(e.target===this)closeImportReport();});
 
+function onImpTypeChange(){
+  const isIndustry=document.getElementById('impType').value==='industry';
+  document.getElementById('impTickerWrap').style.display=isIndustry?'none':'block';
+  document.getElementById('impIndustryHint').style.display=isIndustry?'block':'none';
+}
 async function submitImportReport(){
   const file=document.getElementById('impFile').files[0];
   if(!file){document.getElementById('impMsg').innerHTML='<span style="color:var(--up)">请选择文件</span>';return;}
+  const isIndustry=document.getElementById('impType').value==='industry';
   const fd=new FormData();
   fd.append('file',file);
-  fd.append('ticker',document.getElementById('impTicker').value);
-  fd.append('report_type',document.getElementById('impType').value);
-  fd.append('title',document.getElementById('impTitle').value.trim());
-  document.getElementById('impMsg').innerHTML='<span style="color:var(--financial)">上传中…</span>';
+  document.getElementById('impMsg').innerHTML='<span style="color:var(--financial)">'+(isIndustry?'正在导入产业报告 → LLM 结构化提取（约 30-60 秒）…':'上传中…')+'</span>';
   try{
-    const r=await fetch('/api/reports/import',{method:'POST',body:fd});
-    const d=await r.json();
-    if(r.ok){
-      document.getElementById('impMsg').innerHTML='<span style="color:var(--down)">✓ 已导入：'+d.title+'</span>';
-      loadReports();
-      setTimeout(closeImportReport,1200);
+    if(isIndustry){
+      // 产业报告：走产业导入接口（自动识别产业名+提取链条）
+      const r=await fetch('/api/industry/import',{method:'POST',body:fd});
+      const d=await r.json();
+      if(r.ok&&d.status==='ok'){
+        document.getElementById('impMsg').innerHTML='<span style="color:var(--down)">✓ '+d.message+'</span>';
+        TX_INDUSTRIES=[]; if(typeof initTransmit==='function') initTransmit();
+        setTimeout(closeImportReport,1500);
+      } else {
+        document.getElementById('impMsg').innerHTML='<span style="color:var(--up)">'+(d.detail||d.message||'导入失败')+'</span>';
+      }
     } else {
-      document.getElementById('impMsg').innerHTML='<span style="color:var(--up)">'+(d.detail||'导入失败')+'</span>';
+      // 企业报告：走报告中心接口
+      fd.append('ticker',document.getElementById('impTicker').value);
+      fd.append('report_type',document.getElementById('impType').value);
+      fd.append('title',document.getElementById('impTitle').value.trim());
+      const r=await fetch('/api/reports/import',{method:'POST',body:fd});
+      const d=await r.json();
+      if(r.ok){
+        document.getElementById('impMsg').innerHTML='<span style="color:var(--down)">✓ 已导入：'+d.title+'</span>';
+        loadReports();
+        setTimeout(closeImportReport,1200);
+      } else {
+        document.getElementById('impMsg').innerHTML='<span style="color:var(--up)">'+(d.detail||'导入失败')+'</span>';
+      }
     }
   }catch(e){document.getElementById('impMsg').innerHTML='<span style="color:var(--up)">网络错误：'+e.message+'</span>';}
 }
@@ -1031,52 +1058,82 @@ async function submitImportReport(){
 <script>
 /* ── data ── */
 const AGENTS=[
- {id:'industry', name:'行业研究员', role:'INDUSTRY · 产业链', char:'产', color:'var(--industry)', status:'扫描产业动态', busy:true, count:'2 发现'},
- {id:'financial', name:'财务分析师', role:'FINANCIAL', char:'财', color:'var(--financial)', status:'待命 · 等待财报', busy:false, count:'—'},
- {id:'valuation', name:'估值分析师', role:'VALUATION', char:'估', color:'var(--valuation)', status:'重算安全边际', busy:true, count:'1 更新'},
- {id:'risk', name:'风控专员', role:'RISK · 巡检', char:'风', color:'var(--risk)', status:'巡检预警线', busy:true, count:'1 🟠'},
+ {id:'industry', name:'行业研究员', role:'INDUSTRY · 产业链', char:'产', color:'var(--industry)', status:'待命', busy:false, count:'—'},
+ {id:'financial', name:'财务分析师', role:'FINANCIAL', char:'财', color:'var(--financial)', status:'待命', busy:false, count:'—'},
+ {id:'valuation', name:'估值分析师', role:'VALUATION', char:'估', color:'var(--valuation)', status:'待命', busy:false, count:'—'},
+ {id:'risk', name:'风控专员', role:'RISK · 巡检', char:'风', color:'var(--risk)', status:'待命', busy:false, count:'—'},
 ];
-const REPORTS=[
- {agent:'risk', prio:'red', prioTxt:'🔴 需决策', time:'07:52',
-  title:'IBM 财报倒计时 · 可证伪条件待验证',
-  body:'Q2 财报 <b>7/22</b> 发布，可证伪条件「营收增速 <b class="num">&lt; 3% CC</b>」待验证。安全边际仅 <b class="num">14%</b>。<b>建议财报后自动触发财报趋势分析。</b>',
-  action:'设置自动分析 →'},
- {agent:'industry', prio:'org', prioTxt:'🟠 值得关注', time:'07:45',
-  title:'台积电 6 月营收创历史新高',
-  body:'<b class="num u">+32% YoY</b>，验证 AI 算力主线。N2 预订饱满、CoWoS 持续紧张，<b>利好 ASML / SK海力士</b>。',
-  action:'查看产业链传导 →'},
- {agent:'valuation', prio:'org', prioTxt:'🟠 估值变动', time:'07:38',
-  title:'ASML 安全边际收窄至 18%',
-  body:'股价上涨后安全边际从 24% 收窄至 <b class="num">18%</b>。仍在买入区间，<b>建议暂停加仓</b>，等回调或 Q2 订单数据。',
-  action:'查看估值明细 →'},
- {agent:'financial', prio:'yel', prioTxt:'🟡 信息', time:'07:30',
-  title:'本周财报日历 · 3 家公司',
-  body:'<b>7/22 IBM</b> · <b>7/24 台积电</b> · <b>7/25 Alphabet</b>。前两家为持仓，已加入重点监控。',
-  action:'查看财报日历 →'},
- {agent:'risk', prio:'info', prioTxt:'⚪ 例行', time:'07:20',
-  title:'组合健康度 · 全部通过',
-  body:'最大单仓 <b class="num">12%</b>，流动性充足。半导体持仓相关性 <b class="num">0.74</b> 偏高，本月回撤 <b class="num d">-3.2%</b>。',
-  action:'查看压力测试 →'},
-];
-const HOLDINGS=[
- {sym:'AAPL', name:'苹果', px:215.4, chg:+1.8, flag:'', trend:[198,201,199,204,208,206,211,215]},
- {sym:'TSM', name:'台积电', px:178.2, chg:+2.4, flag:'', trend:[158,162,160,166,170,168,174,178]},
- {sym:'NVDA', name:'英伟达', px:172.8, chg:+4.3, flag:'', trend:[148,152,150,158,163,160,166,173]},
- {sym:'MSFT', name:'微软', px:468.1, chg:+0.9, flag:'', trend:[448,452,450,456,460,458,464,468]},
- {sym:'IBM', name:'IBM', px:212.5, chg:-2.1, flag:'🟠', trend:[228,224,226,220,216,218,217,212]},
- {sym:'ASML', name:'阿斯麦', px:720.0, chg:+1.1, flag:'🟡', trend:[688,694,690,700,706,702,712,720]},
- {sym:'TCEHY', name:'腾讯', px:62.3, chg:+0.6, flag:'', trend:[56,58,57,59,61,60,62,62]},
- {sym:'META', name:'Meta', px:712.5, chg:-0.8, flag:'', trend:[698,704,700,708,716,714,718,712]},
-];
-const TICKS=[...HOLDINGS,{sym:'SOX',name:'费半指数',px:5842,chg:+2.1},{sym:'BABA',name:'阿里',px:128.4,chg:+1.4}];
+let REPORTS=[];  // 从晨报数据动态生成（不再写死）
+function buildReportsFromBriefing(bc){
+  if(!bc) return;
+  const agents=[
+    {id:'industry', char:'产', name:'行业研究员', color:'var(--industry)', role:'产业景气 · 链条传导'},
+    {id:'financial', char:'财', name:'财务分析师', color:'var(--financial)', role:'财报趋势 · 盈利质量'},
+    {id:'valuation', char:'估', name:'估值分析师', color:'var(--valuation)', role:'内在价值 · 安全边际'},
+    {id:'risk', char:'风', name:'风控专员', color:'var(--risk)', role:'风险预警 · 决策挑战'},
+  ];
+  // 从晨报的产业动态/企业动态/传导信号中提取各角色相关内容
+  const indNews=(bc.industry_news||[]).filter(n=>typeof n==='object');
+  const coNews=(bc.company_news||[]);
+  const transmission=bc.auto_transmission||{};
+  REPORTS=agents.map(a=>{
+    let title='', body='', prio='mid';
+    if(a.id==='industry'){
+      const items=indNews.slice(0,2);
+      title=items.length?'产业动态 '+items.length+' 条':'产业动态';
+      body=items.map(n=>'<b>'+(n.industry||'')+'</b> '+(n.title||n.headline||'').slice(0,40)).join('<br>')||'今日无重大产业动态';
+      if(transmission.events_created) body+='<br>⚡ 传导：'+transmission.events_created+'事件 '+transmission.transmissions_created+'传导';
+    } else if(a.id==='financial'){
+      const items=coNews.slice(0,2);
+      title='企业动态 '+coNews.length+' 条';
+      body=items.map(n=>'['+(n.ticker||'')+'] '+(n.title||n.headline||'').slice(0,35)).join('<br>')||'今日无重大企业动态';
+    } else if(a.id==='valuation'){
+      title='估值监控';
+      body='基于最新价格更新估值定位 · 详见指标看板';
+    } else {
+      const alerts=(bc.alerts||[]);
+      title=alerts.length?'⚠️ 预警 '+alerts.length+' 条':'组合健康';
+      body=alerts.length?alerts.slice(0,2).map(a=>'['+(a.ticker||'')+'] '+(a.condition||'').slice(0,30)).join('<br>'):'无可证伪条件触发 · 组合风险可控';
+      prio=alerts.length?'high':'mid';
+    }
+    return {...a, busy:false, status:title, count:0, prio, prioTxt:prio==='high'?'🟠 重要':'⚪ 常规',
+      time:(bc.generated_at||'').slice(11,16)||'--:--', title, body, action:''};
+  });
+  renderAgentCards();
+}
+let TICKS=[];  // 从 /api/facts 实时加载
 
-/* ── ticker tape ── */
+/* ── ticker tape（读真实数据）── */
+async function loadTicker(){
+  try{
+    const r=await fetch('/api/facts');
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const facts=await r.json();
+    TICKS=facts.filter(f=>f.price!=null).map(f=>({
+      sym:f.ticker, name:f.name, px:f.price,
+      chg:f.chg_pct!=null?f.chg_pct:0,
+      cur:f.currency||'USD',
+      date:f.price_date||''
+    }));
+  }catch(e){
+    // API 不可用时显示提示
+    TICKS=[];
+  }
+  renderTicker();
+}
 function renderTicker(){
+  const el=document.getElementById('ticker');
+  if(!TICKS.length){
+    el.innerHTML='<span class="tk"><span class="sym" style="color:var(--faint)">行情数据未加载 — 请先刷新数据（data_fetcher）</span></span>';
+    return;
+  }
+  const sym={USD:'$',EUR:'€',TWD:'NT$',CNY:'¥',HKD:'HK$'};
   const html=TICKS.map(t=>{
     const cls=t.chg>=0?'u':'d', sign=t.chg>=0?'+':'';
-    return `<span class="tk"><span class="sym">${t.sym}</span><span class="px">${t.px.toLocaleString()}</span><span class="chg ${cls}">${sign}${t.chg}%</span></span>`;
+    const s=sym[t.cur]||'';
+    return `<span class="tk"><span class="sym">${t.sym}</span><span class="px">${s}${t.px.toLocaleString()}</span><span class="chg ${cls}">${sign}${t.chg}%</span></span>`;
   }).join('');
-  document.getElementById('ticker').innerHTML=html+html;
+  el.innerHTML=html+html;
 }
 
 /* ── agents ── */
@@ -1101,9 +1158,10 @@ function selectAgent(el,id){
   });
 }
 
-/* ── reports ── */
-function renderReports(){
+/* ── agent cards ── */
+function renderAgentCards(){
   const map=Object.fromEntries(AGENTS.map(a=>[a.id,a]));
+  if(!REPORTS.length){ document.getElementById('reports').innerHTML='<div style="font-size:12px;color:var(--faint);padding:16px 4px">生成晨报后，智能体简报将显示在这里</div>'; return; }
   document.getElementById('reports').innerHTML=REPORTS.map((r,i)=>{
     const a=map[r.agent];
     return `<div class="report" data-agent="${r.agent}" style="--ac:${a.color};animation:rise .5s ${.12+i*.09}s cubic-bezier(.22,1,.36,1) both">
@@ -1131,24 +1189,38 @@ function spark(points,color){
     <circle cx="${lp.split(',')[0]}" cy="${lp.split(',')[1]}" r="2.4" fill="${color}"/>
   </svg>`;
 }
-function renderHoldings(){
-  document.getElementById('holdings').innerHTML=HOLDINGS.map(h=>{
-    const up=h.chg>=0, color=up?'var(--up)':'var(--down)', sign=up?'+':'';
+async function renderHoldings(){
+  const el=document.getElementById('holdings');
+  if(!TICKS.length){ el.innerHTML='<div style="font-size:12px;color:var(--faint);padding:10px 4px">行情数据未加载</div>'; return; }
+  const sym={USD:'$',EUR:'€',TWD:'NT$',CNY:'¥',HKD:'HK$'};
+  // 并行拉取每家公司的历史价格（趋势线用）
+  const withTrend=await Promise.all(TICKS.map(async t=>{
+    let trend=[];
+    try{
+      const r=await fetch('/api/prices/'+t.sym);
+      if(r.ok){ const rows=await r.json(); trend=rows.slice(-10).map(x=>x.close).filter(v=>v!=null); }
+    }catch(e){}
+    return {...t, trend};
+  }));
+  el.innerHTML=withTrend.map(h=>{
+    const up=h.chg>=0, sign=up?'+':'';
+    const s=sym[h.cur]||'';
+    const sparkHtml=h.trend.length>=2?spark(h.trend,up?'#f43f5e':'#34d399'):'';
     return `<div class="holding">
       <div class="h-sym"><div class="t">${h.sym}</div><div class="n">${h.name}</div></div>
-      <div class="h-spark">${spark(h.trend,up?'#f43f5e':'#34d399')}</div>
-      <div class="h-px"><div class="p">${h.px.toLocaleString()}</div><div class="c ${up?'u':'d'}">${sign}${h.chg}%</div></div>
-      <div class="h-flag">${h.flag}</div>
+      <div class="h-spark">${sparkHtml}</div>
+      <div class="h-px"><div class="p">${s}${h.px.toLocaleString()}</div><div class="c ${up?'u':'d'}">${sign}${h.chg}%</div></div>
+      <div class="h-flag"></div>
     </div>`;
   }).join('');
 }
 
 /* ── mode tabs ── */
 const VIEWS={
-  briefing:{main:true,radar:true,board:false,transmit:false,meeting:false},
-  meeting:{main:true,radar:true,board:false,transmit:false,meeting:true},
-  board:{main:false,radar:false,board:true,transmit:false,meeting:false},
-  transmit:{main:false,radar:false,board:false,transmit:true,meeting:false},
+  briefing:{main:true,radar:true,board:false,transmit:false,meeting:false,report:false},
+  meeting:{main:true,radar:true,board:false,transmit:false,meeting:true,report:false},
+  board:{main:false,radar:false,board:true,transmit:false,meeting:false,report:false},
+  transmit:{main:false,radar:false,board:false,transmit:true,meeting:false,report:false},
   report:{main:false,radar:false,board:false,transmit:false,meeting:false,report:true},
 };
 function switchMode(m){
@@ -1298,14 +1370,17 @@ async function discardReport(id){
 
 /* ── live number tick ── */
 function liveTick(){
-  const el=document.getElementById('totalVal');
-  if(!el) return;  // 晨报动态化后该写死元素已移除，跳过
-  let base=842300;
-  setInterval(()=>{
-    base+=Math.round((Math.random()-0.42)*900);
-    el.textContent='$'+base.toLocaleString();
-    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
-  },3200);
+  // 右上角实时时钟（每秒刷新）
+  const chip=document.getElementById('dateChip');
+  const wd=['周日','周一','周二','周三','周四','周五','周六'];
+  const pad=n=>String(n).padStart(2,'0');
+  const tickClock=()=>{
+    if(!chip) return;
+    const d=new Date();
+    chip.textContent=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${wd[d.getDay()]} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  };
+  tickClock();
+  setInterval(tickClock,1000);
 }
 
 /* ── scroll reveal ── */
@@ -1322,13 +1397,7 @@ document.getElementById('cmdInput').addEventListener('focus',()=>{document.getEl
 
 /* ══ BOARD DATA ══ */
 // V3.0 估值叠加（来自分析报告，非数据层；将来从 reports 表读取）
-const V30_OVERLAY={
- IBM:  {iv:248, ivLow:215, ivHigh:320, mos:14, rating:'买入（偏谨慎）', wacc:8.5, cur:'USD'},
- TSM:  {iv:218, ivLow:190, ivHigh:265, mos:18, rating:'买入', wacc:9.0, cur:'USD'},
- ASML: {iv:846, ivLow:449, ivHigh:1324, mos:-45, rating:'减持（高估）/观察', wacc:9.5, cur:'EUR'},
- NVDA: {iv:210, ivLow:175, ivHigh:280, mos:18, rating:'买入', wacc:10.0, cur:'USD'},
- TCEHY:{iv:null, ivLow:null, ivHigh:null, mos:null, rating:'待分析', wacc:null, cur:'USD'},
-};
+const V30_OVERLAY={};  // 已清除写死数据 — 估值全部来自数据库（valuations 表），未分析的公司显示"待分析"
 let BOARD={};
 function _r(v,d){return v==null?null:+(+v).toFixed(d==null?1:d);}
 function buildRatios(f){
@@ -1580,48 +1649,61 @@ async function renderBoardCatalysts(){
     document.getElementById('boardCatMeta').textContent=upcoming.length+' 个即将 · '+past.length+' 个已验证';
   }catch(e){ box.innerHTML='<div style="font-size:12px;color:var(--faint)">加载失败</div>'; }
 }
-async function renderExitDiscipline(){
+async function loadExitCompanies(){
+  const sel=document.getElementById('exitTickerSelect');
+  if(!sel) return;
+  try{
+    const list=await (await fetch('/api/theses-companies')).json();
+    if(!list||!list.length){
+      sel.innerHTML='<option value="">暂无</option>';
+      document.getElementById('exitDiscipline').innerHTML='<div style="font-size:12px;color:var(--faint);padding:8px 0">尚无公司生成退出纪律（完成价值投资分析后自动填充）</div>';
+      document.getElementById('exitMeta').textContent='—';
+      return;
+    }
+    sel.innerHTML=list.map(c=>`<option value="${c.ticker}">${c.name}${c.alerts>0?' ⚠'+c.alerts:''}</option>`).join('');
+    renderExitDiscipline(sel.value);
+  }catch(e){ sel.innerHTML='<option value="">加载失败</option>'; }
+}
+async function renderExitDiscipline(ticker){
   const box=document.getElementById('exitDiscipline');
   if(!box) return;
+  if(!ticker){ box.innerHTML='<div style="font-size:12px;color:var(--faint);padding:8px 0">请选择公司</div>'; return; }
   try{
-    const ts=await (await fetch('/api/theses/'+curBoard)).json();
-    if(!ts||!ts.length){ box.innerHTML='<div style="font-size:12px;color:var(--faint);padding:8px 0">尚未生成退出纪律（完成一次价值投资分析或风险评估后自动填充）</div>'; document.getElementById('exitMeta').textContent='风控专员'; return; }
-    const items=ts.slice(0,5);
+    const ts=await (await fetch('/api/theses/'+ticker)).json();
+    if(!ts||!ts.length){ box.innerHTML='<div style="font-size:12px;color:var(--faint);padding:8px 0">该公司尚无退出纪律</div>'; document.getElementById('exitMeta').textContent='—'; return; }
+    const items=ts.slice(0,6);
+    const stMap={valid:['有效','var(--down)'],near:['接近','var(--financial)'],triggered:['触发','var(--up)'],pending:['观察','var(--dim)'],invalidated:['失效','var(--faint)']};
     let h='<div style="font-size:10px;color:var(--risk);font-weight:700;margin-bottom:8px;letter-spacing:.5px">任何一条兑现 → 召开紧急会议重新评估</div>';
     h+=items.map((t,i)=>{
       const cond=t.condition||t.threshold||'';
       const ind=t.indicator||'';
-      return '<div style="display:flex;align-items:baseline;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04)"><span style="font-size:12px;color:var(--risk);font-weight:700;min-width:16px">'+(i+1)+'</span><div style="flex:1"><div style="font-size:12px;color:var(--txt);line-height:1.6">'+cond+'</div>'+(ind?'<div style="font-size:10.5px;color:var(--dim);margin-top:2px">观察指标：'+ind+'</div>':'')+'</div></div>';
+      const th=t.threshold||'';
+      const [stTxt,stColor]=stMap[t.status]||['—','var(--dim)'];
+      return '<div style="display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.04)"><span style="font-size:12px;color:var(--risk);font-weight:700;min-width:16px">'+(i+1)+'</span><div style="flex:1"><div style="font-size:12px;color:var(--txt);line-height:1.6">'+cond+'</div>'+(ind?'<div style="font-size:10.5px;color:var(--dim);margin-top:2px">观察指标：'+ind+(th?' · 阈值 '+th:'')+'</div>':'')+'</div><span style="font-size:10px;font-weight:700;color:'+stColor+';white-space:nowrap">'+stTxt+'</span></div>';
     }).join('');
     const src=ts[0].check_frequency||'';
-    h+='<div style="font-size:10px;color:var(--faint);margin-top:8px">来源：最近一次分析 · 检查频率 '+(src||'季度')+'</div>';
+    h+='<div style="font-size:10px;color:var(--faint);margin-top:8px">检查频率 '+(src||'季度')+' · 共 '+ts.length+' 条</div>';
     box.innerHTML=h;
-    document.getElementById('exitMeta').textContent=items.length+' 条纪律';
+    const alerts=ts.filter(t=>t.status==='near'||t.status==='triggered').length;
+    document.getElementById('exitMeta').textContent=items.length+' 条'+(alerts>0?' · '+alerts+' 预警':'');
   }catch(e){ box.innerHTML='<div style="font-size:12px;color:var(--faint)">加载失败</div>'; }
 }
-function setBoard(k){curBoard=k;renderChips();renderVal();renderRatios();renderCharts();renderBoardCatalysts();renderExitDiscipline();}
-async function initBoard(){await loadBoard();renderChips();renderVal();renderRatios();renderCharts();renderHeat();renderBoardCatalysts();renderExitDiscipline();}
+function setBoard(k){curBoard=k;renderChips();renderVal();renderRatios();renderCharts();renderBoardCatalysts();}
+async function initBoard(){await loadBoard();renderChips();renderVal();renderRatios();renderCharts();renderHeat();renderBoardCatalysts();}
 
 
 /* ══ CATALYST DATA & RENDER ══ */
-const CATALYSTS=[
- {d:'07-22',in:2,co:'IBM',tag:'财报',title:'Q2 财报发布',imp:'key',status:'upcoming',
-  note:'可证伪条件「营收增速 <b>&lt; 3% CC</b>」核心验证点 · 当前预期 <span class="num">+4.2% CC</span> · 安全边际仅 <span class="num">14%</span>'},
- {d:'07-24',in:4,co:'TSM',tag:'电话会',title:'Q2 业绩电话会',imp:'high',status:'upcoming',
-  note:'关注 <b>N2 客户预订</b> 与 CoWoS 产能指引 · 先进制程定价趋势'},
- {d:'07-25',in:5,co:'GOOG',tag:'财报',title:'Q2 财报（观察标的）',imp:'mid',status:'upcoming',
-  note:'云业务增速 + 搜索 AI 化进展 · 为后续建仓判断积累证据'},
- {d:'07-29',in:9,co:'宏观',tag:'央行',title:'美联储 FOMC 议息',imp:'high',status:'upcoming',
-  note:'市场预期维持利率不变 · 关注点阵图对 <b>2026 降息路径</b> 的指引'},
- {d:'08-27',in:38,co:'NVDA',tag:'财报',title:'FY27 Q2 财报',imp:'key',status:'upcoming',
-  note:'<b>Blackwell 出货爬坡</b> + Rubin 量产指引 · 数据中心增速能否守住 <span class="num">+40%</span>'},
- {d:'2H26',in:90,co:'SK海力士',tag:'产品',title:'HBM4 量产时间表',imp:'mid',status:'upcoming',
-  note:'决定 2027 年 AI 加速器供给瓶颈 · 良率突破是关键信号'},
- {d:'07-16',in:-4,co:'ASML',tag:'订单',title:'Q2 新增订单',imp:'high',status:'verified',result:'beat',
-  note:'新增订单 <span class="num">€55亿</span> · 验证半导体设备复苏逻辑',res:'超预期 · 设备复苏确认'},
- {d:'07-10',in:-10,co:'TSM',tag:'营收',title:'6 月营收数据',imp:'high',status:'verified',result:'beat',
-  note:'<span class="num">NT$280亿</span> 创历史新高 · <span class="num">+32% YoY</span>',res:'验证 AI 算力需求主线'},
-];
+let CATALYSTS=[];  // 从 /api/catalysts 实时加载
+async function loadCatalysts(){
+  try{
+    const r=await fetch('/api/catalysts/upcoming');
+    if(r.ok){ const d=await r.json(); CATALYSTS=d.map(c=>({
+      d:(c.date||'').slice(5), in:0, co:c.ticker||'宏观', tag:c.direction==='正面'?'利好':c.direction==='负面'?'风险':'事件',
+      title:c.event, imp:'mid', status:'upcoming', note:c.source||''
+    })); }
+  }catch(e){}
+  renderCatalysts();
+}
 const IMP={key:['🔴 关键','st-key'],high:['🟠 重要','st-high'],mid:['⚪ 常规','st-mid']};
 async function renderBriefing(skipLatest){
   const card=document.getElementById('ceoCard');
@@ -1629,7 +1711,7 @@ async function renderBriefing(skipLatest){
   let b=window.__INJECTED_BRIEFING__;
   if(!skipLatest){ try{ const r=await fetch('/api/briefing/latest'); if(r.ok){ const lb=await r.json(); if(lb) b=lb; } }catch(e){} }
   const bc=(b&&b.content)?b.content:b;
-  if(!bc){ card.innerHTML='<div class="label">CEO 摘要</div><h2>尚未生成晨报</h2><div class="summary">点右上「↻ 更新晨报」生成今日晨报（联网采集被追踪企业与产业动态，约 2-3 分钟）。</div>'; renderBriefingNews(null); return; }
+  if(!bc){ card.innerHTML='<div class="label">CEO 摘要</div><h2>尚未生成晨报</h2><div class="summary">点右上「↻ 更新晨报」生成今日晨报（联网采集被追踪企业与产业动态，约 2-3 分钟）。</div>'; renderBriefingNews(null); buildReportsFromBriefing(null); return; }
   const priorities=(bc.priorities||[]).map(p=>'<div style="font-size:12.5px;color:var(--dim);line-height:1.7;padding:2px 0">• '+p+'</div>').join('');
   const nC=(bc.catalysts||[]).length;
   const nc=bc.data_status?bc.data_status.company_count:'—';
@@ -1644,7 +1726,7 @@ async function renderBriefing(skipLatest){
       '<div class="ceo-stat"><div class="v">'+nIndustry+'</div><div class="k">产业动态</div></div>'+
       '<div class="ceo-stat"><div class="v g">'+nC+'</div><div class="k">催化剂</div></div>'+
     '</div>';
-  renderBriefingNews(bc);
+  renderBriefingNews(bc); buildReportsFromBriefing(bc);
 }
 function renderBriefingNews(bc){
   const box=document.getElementById('briefingNews');
@@ -1747,8 +1829,12 @@ function renderCatalysts(){
 
 
 /* ══ TRANSMIT DATA & RENDER (real data · /api/industry-context) ══ */
-let TX_DATA=[];      // rows from /api/industry-context
-let curTx=null;      // current ticker
+let TX_INDUSTRIES=[];  // 产业列表
+let TX_MAP=null;       // 当前产业地图
+let TX_EVENTS=[];      // 活跃事件
+let TX_TRANSMISSIONS=[]; // 传导记录
+let curTxInd=0;        // 当前产业索引
+let curTxChain=0;      // 当前子链索引
 const SENTIMENT_STYLE={
   '扩张':{cls:'st-expand',txt:'▲ 扩张'},
   '复苏':{cls:'st-recover',txt:'▲ 复苏'},
@@ -1756,67 +1842,145 @@ const SENTIMENT_STYLE={
   '收缩':{cls:'st-weak',txt:'▼ 收缩'},
 };
 const DIR_COLOR={'正面':'var(--down)','负面':'var(--risk)','中性':'var(--dim)'};
-function _txCur(){ return TX_DATA.find(d=>d.ticker===curTx); }
-function renderTxChips(){
-  const box=document.getElementById('txChips');
-  if(!TX_DATA.length){ box.innerHTML='<div style="font-size:12px;color:var(--faint);padding:6px 4px">尚无产业交接数据 — 点右上「发起产业分析」或对公司做首次覆盖</div>'; return; }
-  box.innerHTML=TX_DATA.map(d=>`<div class="chip ${d.ticker===curTx?'on':''}" onclick="setTx('${d.ticker}')"><div><div class="ct">${d.ticker}</div><div class="cn">${d.name||''}</div></div></div>`).join('');
+function renderTxIndChips(){
+  const box=document.getElementById('txIndChips');
+  if(!TX_INDUSTRIES.length){ box.innerHTML='<div style="font-size:12px;color:var(--faint);padding:6px 4px">尚无产业数据 — 点右上「发起产业分析」导入产业报告</div>'; return; }
+  box.innerHTML=TX_INDUSTRIES.map((d,i)=>`<div class="chip ${i===curTxInd?'on':''}" onclick="setTxInd(${i})"><div><div class="ct">${d.name}</div><div class="cn">${(d.scope||'').slice(0,12)}</div></div></div>`).join('');
 }
-function renderChain(){
-  const d=_txCur(); const chainEl=document.getElementById('chain');
-  if(!d){ chainEl.innerHTML=''; document.getElementById('txMeta').innerHTML=''; return; }
-  document.getElementById('txCompany').textContent=d.ticker+' · '+(d.name||'');
-  const st=SENTIMENT_STYLE[d.sentiment]||SENTIMENT_STYLE['筑底'];
-  const dc=DIR_COLOR[d.transmission_direction]||'var(--dim)';
-  document.getElementById('txMeta').innerHTML=
-    `<span class="tx-badge ${st.cls}">${st.txt}</span>`+
-    `<span class="tx-badge" style="color:${dc};border-color:${dc}66">传导 ${d.transmission_direction||'—'} · 强度 ${d.transmission_strength||'—'}</span>`+
-    `<span class="tx-badge" style="color:var(--dim)">时滞 ${d.transmission_lag||'—'}</span>`+
-    (d.industry?`<span class="tx-badge" style="color:var(--industry);border-color:var(--industry)66">${d.industry}</span>`:'')+
-    `<span class="tx-badge" style="color:var(--faint)">更新 ${(d.updated_at||'').slice(5,16)}</span>`;
-  const steps=(d.transmission_path||'').split(/[→➝]/).map(x=>x.trim()).filter(Boolean);
-  if(!steps.length){ chainEl.innerHTML='<div style="font-size:12px;color:var(--faint);padding:14px 0">暂无传导路径数据（transmission_path 为空）</div>'; return; }
+function renderTxProfile(){
+  const el=document.getElementById('txProfile');
+  if(!TX_MAP||!TX_MAP.profile){ el.innerHTML=''; return; }
+  const p=TX_MAP.profile;
+  const sc={'扩张':'var(--up)','复苏':'#6ee7b7','筑底':'var(--financial)','收缩':'var(--down)'};
+  el.innerHTML=`
+    <div><span style="color:var(--faint)">景气：</span><b style="color:${sc[p.sentiment]||'var(--text)'}">${p.sentiment||'-'}</b></div>
+    <div><span style="color:var(--faint)">周期：</span><span style="color:var(--dim)">${(p.cycle_position||'-').slice(0,45)}</span></div>
+    <div style="flex-basis:100%"><span style="color:var(--faint)">论点：</span><span style="color:var(--text)">${(p.thesis||'-').slice(0,80)}…</span></div>`;
+}
+function renderTxChainTabs(){
+  const el=document.getElementById('txChainTabs');
+  if(!TX_MAP||!TX_MAP.chains){ el.innerHTML=''; return; }
+  el.innerHTML=TX_MAP.chains.map((ch,i)=>`<div class="chip ${i===curTxChain?'on':''}" style="font-size:11px;padding:5px 12px" onclick="setTxChain(${i})">${ch.chain_name}${ch.is_primary?' ★':''}</div>`).join('');
+}
+function renderTxChainFlow(){
+  const el=document.getElementById('txChainFlow');
+  const titleEl=document.getElementById('txChainTitle');
+  if(!TX_MAP||!TX_MAP.chains||!TX_MAP.chains[curTxChain]){ el.innerHTML='<div style="color:var(--faint);font-size:12px">无链条数据</div>'; return; }
+  const chain=TX_MAP.chains[curTxChain];
+  titleEl.textContent=(TX_MAP.industry?TX_MAP.industry.name:'')+' / '+chain.chain_name;
   let html='';
-  steps.forEach((name,idx)=>{
-    const last=idx===steps.length-1;
-    if(idx>0) html+=`<div class="chain-link"><span class="cl-line"></span><span class="cl-label">传导 ↓</span></div>`;
-    if(last){
-      html+=`<div class="chain-node is-company" style="animation-delay:${idx*.06}s"><span class="cn-here">★ 你在这里</span>
-        <div class="cn-head"><span class="cn-name">${name}</span><span class="cn-status ${st.cls}">${st.txt}</span></div>
-        <div class="cn-data">${d.chain_position||d.sentiment_detail||''}</div></div>`;
-    }else{
-      html+=`<div class="chain-node" style="--nc:var(--industry);animation-delay:${idx*.06}s"><div class="cn-head"><span class="cn-name">${name}</span></div></div>`;
+  chain.nodes.forEach((node,i)=>{
+    const players=(chain.players||[]).filter(p=>p.node_name===node.node_name);
+    const hasLinked=players.some(p=>p.company_id);
+    html+=`<div style="width:175px;flex-shrink:0">
+      <div class="chain-node ${hasLinked?'is-company':''}" style="--nc:var(--industry);animation-delay:${i*80}ms">
+        <div class="cn-head"><span class="cn-name">${node.node_name}</span></div>
+        <div style="font-size:10px;color:var(--faint);margin-top:2px">${node.layer||''}</div>
+        <div style="margin-top:8px">${players.map(p=>`<div style="display:flex;justify-content:space-between;padding:3px 0;border-top:1px solid var(--line);font-size:11px"><span style="color:${p.company_id?'var(--gold)':'var(--dim)'}">${p.company_name}</span><span style="color:var(--faint);font-size:10px">${p.market_share||''}</span></div>`).join('')}</div>
+      </div>
+    </div>`;
+    if(i<chain.nodes.length-1){
+      const edge=(chain.edges||[]).find(e=>e.from_name===node.node_name&&e.to_name===chain.nodes[i+1].node_name)||(chain.edges||[]).find(e=>e.from_name===node.node_name);
+      html+=`<div class="chain-link" style="width:70px;flex-shrink:0;height:auto;min-height:44px">
+        <div class="cl-line" style="position:absolute;left:50%;top:8px;bottom:8px"></div>
+        <div class="cl-label" style="transform:rotate(0deg)"><b>${edge?edge.mechanism||'':''}</b>${edge&&edge.normal_lag?' · '+edge.normal_lag:''}</div>
+      </div>`;
     }
   });
-  chainEl.innerHTML=html;
+  el.innerHTML=html;
+}
+function renderTxSignals(){
+  const el=document.getElementById('txSignals');
+  if(!TX_MAP){ el.innerHTML=''; return; }
+  const indId=TX_MAP.industry?TX_MAP.industry.id:null;
+  const events=(TX_EVENTS||[]).filter(e=>e.industry_id===indId);
+  const trans=(TX_TRANSMISSIONS||[]).filter(t=>events.some(e=>e.id===t.event_id));
+  if(!trans.length){
+    if(events.length){ el.innerHTML=events.map(e=>`<div style="padding:8px 0;border-bottom:1px solid var(--line);font-size:12px;color:var(--dim)">📋 ${e.title} <span style="color:var(--faint)">(${e.status})</span></div>`).join(''); }
+    else{ el.innerHTML='<div style="font-size:12px;color:var(--faint);padding:12px 0">当前无活跃传导信号</div>'; }
+    return;
+  }
+  el.innerHTML=trans.map(t=>{
+    const dot=t.direction==='负面'?'var(--up)':t.direction==='正面'?'var(--down)':'var(--dim)';
+    return `<div style="display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)">
+      <div style="width:7px;height:7px;border-radius:50%;background:${dot};margin-top:5px;flex-shrink:0"></div>
+      <div style="flex:1"><div style="font-size:12.5px;font-weight:600;color:var(--text)">${t.event_title} → ${t.company_name||t.ticker||'?'}</div>
+      ${t.action_hint?`<div style="font-size:11px;color:var(--financial);margin-top:3px;line-height:1.5">${t.action_hint}</div>`:''}</div>
+      <span style="font-size:10px;font-family:var(--mono);color:var(--faint);white-space:nowrap;padding:2px 8px;background:var(--bg2);border-radius:4px">${t.direction}/${t.strength}</span>
+    </div>`;
+  }).join('');
 }
 function renderTxInsights(){
-  const d=_txCur(); if(!d) return;
-  document.getElementById('txBottleneck').innerHTML=d.bottleneck
-    ? `<div class="tx-sub" style="border-top:none;padding-top:0;margin-top:0">${d.bottleneck}</div>`
-    : '<div style="font-size:12px;color:var(--faint)">暂无瓶颈数据</div>';
-  let ki=[]; try{ ki=JSON.parse(d.key_indicators||'[]'); }catch(e){}
-  const groups={'领先':[],'同步':[],'滞后':[]};
-  (ki||[]).forEach(k=>{ const sg=(k.signal&&groups[k.signal])?k.signal:'同步'; groups[sg].push(k); });
-  const tagColor={'领先':'var(--up)','同步':'var(--financial)','滞后':'var(--dim)'};
-  document.getElementById('txIndicators').innerHTML=Object.keys(groups).map(g=>{
-    if(!groups[g].length) return '';
-    const txt=groups[g].map(k=>`${k.name||''}${k.current?'（'+k.current+'）':''}`).join(' · ');
-    return `<div class="tx-ind"><span class="tx-ind-tag" style="--tc:${tagColor[g]}">${g}</span>${txt}</div>`;
-  }).join('') || '<div style="font-size:12px;color:var(--faint)">暂无关键产业指标</div>';
-  let risks=[]; try{ risks=JSON.parse(d.industry_risks||'[]'); }catch(e){}
-  document.getElementById('txValidations').innerHTML=(risks||[]).length
-    ? risks.map(r=>`<div class="tx-val"><div class="tx-val-s" style="color:var(--risk)">⚠ ${r}</div></div>`).join('')
-    : '<div style="font-size:12px;color:var(--faint)">暂无产业风险记录</div>';
-  document.getElementById('txNote').innerHTML=d.industry_thesis||'<span style="color:var(--faint)">暂无产业级判断</span>';
+  // 景气指标
+  const indEl=document.getElementById('txIndicators');
+  if(TX_MAP&&TX_MAP.profile){
+    let ki=[];
+    try{ ki=typeof TX_MAP.profile.key_indicators==='string'?JSON.parse(TX_MAP.profile.key_indicators||'[]'):TX_MAP.profile.key_indicators||[]; }catch(e){}
+    if(ki.length){
+      indEl.innerHTML=ki.map(k=>`<div class="tx-ind"><span class="tx-ind-tag" style="--tc:${k.type==='领先'?'var(--financial)':k.type==='同步'?'var(--industry)':'var(--dim)'}">${k.type||''}</span>${k.name} <b style="color:var(--text);margin-left:auto;font-family:var(--mono)">${k.current||''}</b></div>`).join('');
+    } else { indEl.innerHTML='<div style="font-size:12px;color:var(--faint)">暂无指标数据</div>'; }
+  } else { indEl.innerHTML=''; }
+  // 论点+可证伪
+  const noteEl=document.getElementById('txNote');
+  if(TX_MAP&&TX_MAP.profile){
+    let ff=[];
+    try{ ff=typeof TX_MAP.profile.falsifiable==='string'?JSON.parse(TX_MAP.profile.falsifiable||'[]'):TX_MAP.profile.falsifiable||[]; }catch(e){}
+    noteEl.innerHTML=`<div style="margin-bottom:10px"><b style="color:var(--gold)">核心论点</b><br>${TX_MAP.profile.thesis||'-'}</div>`+
+      (ff.length?`<div><b style="color:var(--risk)">可证伪条件</b><ul style="margin:6px 0 0;padding-left:18px;font-size:11.5px;line-height:1.7;color:var(--dim)">${ff.map(f=>'<li>'+f+'</li>').join('')}</ul></div>`:'');
+  } else { noteEl.innerHTML=''; }
 }
-function setTx(k){ curTx=k; renderTxChips(); renderChain(); renderTxInsights(); }
+function setTxInd(i){ curTxInd=i; curTxChain=0; loadTxMap(); }
+function setTxChain(i){ curTxChain=i; renderTxChainTabs(); renderTxChainFlow(); }
+async function loadTxMap(){
+  renderTxIndChips();
+  if(!TX_INDUSTRIES.length) return;
+  const ind=TX_INDUSTRIES[curTxInd];
+  try{
+    const r=await fetch('/api/industries/'+ind.id+'/map');
+    TX_MAP=await r.json();
+  }catch(e){ TX_MAP=null; }
+  // 加载事件和传导
+  try{
+    const [er,tr]=[await fetch('/api/industry-context'),null];
+    // 事件从 transmission API（如果有的话）
+  }catch(e){}
+  renderTxProfile(); renderTxChainTabs(); renderTxChainFlow(); renderTxSignals(); renderTxInsights();
+}
 async function initTransmit(){
-  if(!TX_DATA.length){
-    try{ const r=await fetch('/api/industry-context'); const dd=await r.json(); if(Array.isArray(dd)) TX_DATA=dd; }catch(e){}
+  if(!TX_INDUSTRIES.length){
+    try{ const r=await fetch('/api/industries'); const d=await r.json(); if(Array.isArray(d)) TX_INDUSTRIES=d; }catch(e){}
   }
-  if(TX_DATA.length && (!curTx || !TX_DATA.find(d=>d.ticker===curTx))) curTx=TX_DATA[0].ticker;
-  renderTxChips(); renderChain(); renderTxInsights();
+  // 加载事件和传导
+  try{
+    const r1=await fetch('/api/transmission-events'); if(r1.ok) TX_EVENTS=await r1.json();
+  }catch(e){ TX_EVENTS=[]; }
+  try{
+    const r2=await fetch('/api/transmission-records'); if(r2.ok) TX_TRANSMISSIONS=await r2.json();
+  }catch(e){ TX_TRANSMISSIONS=[]; }
+  if(TX_INDUSTRIES.length) await loadTxMap();
+  else renderTxIndChips();
+}
+async function importIndustryReport(input){
+  const file=input.files[0];
+  if(!file) return;
+  input.value='';
+  showToast('⏳ 正在导入「'+file.name+'」→ LLM 结构化提取（约 30-60 秒）…');
+  const fd=new FormData();
+  fd.append('file',file);
+  try{
+    const r=await fetch('/api/industry/import',{method:'POST',body:fd});
+    const d=await r.json();
+    if(d.status==='ok'){
+      showToast('✓ '+d.message);
+      // 刷新产业列表
+      TX_INDUSTRIES=[];
+      await initTransmit();
+    } else {
+      showToast('⚠️ '+(d.message||d.detail||'导入异常'));
+    }
+  }catch(e){
+    showToast('✗ 导入失败：'+e.message);
+  }
 }
 function toggleAnalyzeForm(show){
   const f=document.getElementById('txAnalyzeForm');
@@ -2155,7 +2319,7 @@ async function openMeeting(mid){
   if(d.status==='done') document.getElementById('btnClose').disabled=true;
 }
 
-renderTicker(); renderAgents(); renderBriefing(); renderCatalysts(); renderReports(); renderHoldings(); loadBriefingHistory(); liveTick();
+loadTicker().then(()=>renderHoldings()); renderAgents(); renderBriefing(); loadCatalysts(); renderAgentCards(); loadBriefingHistory(); loadExitCompanies(); liveTick();
 </script>
 
 <!-- ═══ ADD COMPANY MODAL ═══ -->

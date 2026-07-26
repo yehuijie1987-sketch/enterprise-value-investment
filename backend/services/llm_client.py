@@ -16,8 +16,9 @@ DEFAULT_BASE_URL = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-m
 
 # 模型分级（可按需调整）：强模型做深度分析，轻量模型做高频合成
 MODELS = {
-    "strong": os.getenv("LLM_MODEL_STRONG", "qwen3.8-max-preview"),  # 深度分析
-    "fast":   os.getenv("LLM_MODEL_FAST", "qwen3.8-max-preview"),    # 会议发言/摘要（可换更快的模型）
+    "strong": os.getenv("LLM_MODEL_STRONG", "qwen3.8-max-preview"),  # 深度分析（强制思考，慢但深）
+    "fast":   os.getenv("LLM_MODEL_FAST", "qwen3.8-max-preview"),    # 会议发言/摘要
+    "extract": os.getenv("LLM_MODEL_EXTRACT", "qwen3.6-flash"),      # 结构化提取（快速，不强制深度思考）
 }
 
 
@@ -97,18 +98,41 @@ def chat(prompt, tier="fast", system=None, temperature=0.7, max_tokens=2000, web
             raise
 
 
-def chat_json(prompt, tier="fast", system=None, temperature=0.3, web_search=False, max_tokens=4000, timeout=300):
-    """直连 LLM，要求返回 JSON，解析后返回 dict。"""
+def chat_json(prompt, tier="fast", system=None, temperature=0.3, web_search=False, max_tokens=4000, timeout=300, max_retries=2):
+    """直连 LLM，要求返回 JSON，解析后返回 dict。解析失败自动重试。"""
     sys_msg = (system or "") + "\n\n请只输出合法 JSON，不要任何额外文字或 markdown 代码块标记。"
-    text = chat(prompt, tier=tier, system=sys_msg, temperature=temperature, web_search=web_search, max_tokens=max_tokens, timeout=timeout)
-    # 清理可能的 markdown 代码块标记
-    text = text.strip()
-    if text.startswith("```"):
-        text = text.split("```")[1]
-        if text.startswith("json"):
-            text = text[4:]
-        text = text.strip()
-    return json.loads(text)
+    last_err = None
+    for attempt in range(max_retries + 1):
+        text = chat(prompt, tier=tier, system=sys_msg, temperature=temperature,
+                    web_search=web_search, max_tokens=max_tokens, timeout=timeout)
+        # 清理可能的 markdown 代码块标记
+        text = (text or "").strip()
+        if text.startswith("```"):
+            parts = text.split("```")
+            if len(parts) >= 2:
+                text = parts[1]
+                if text.startswith("json"):
+                    text = text[4:]
+                text = text.strip()
+        # 尝试提取 JSON（兼容前后有多余文字的情况）
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            pass
+        start, end = text.find("{"), text.rfind("}")
+        if start == -1:
+            start, end = text.find("["), text.rfind("]")
+        if start != -1 and end > start:
+            try:
+                return json.loads(text[start:end + 1])
+            except json.JSONDecodeError:
+                pass
+        last_err = ValueError(f"JSON 解析失败（第{attempt+1}次）：{text[:100]}")
+        if attempt < max_retries:
+            # 重试时降低温度，追加更强的格式约束
+            sys_msg = (system or "") + "\n\n【重要】你的上次输出不是合法JSON。请严格只输出JSON，不要任何解释、标题或markdown标记。"
+            temperature = max(0.1, temperature - 0.1)
+    raise last_err
 
 
 def chat_with_tools(messages, tools, tool_executor, tier="strong", temperature=0.3,
