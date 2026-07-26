@@ -9,3 +9,6 @@ openpyxl
 Pillow>=10.0        # PWA 图标生成
 openai>=1.0  # 直连 LLM API（OpenAI 兼容）
 python-docx>=1.0  # DOCX 报告生成
+duckduckgo_search>=6.0  # 分析智能体网络搜索工具
+PyPDF2>=3.0             # 产业报告 PDF 导入解析（兜底）
+# markitdown            # 可选：PDF 导入首选解析器（较重，PyPDF2 已可兜底，按需手动安装）
