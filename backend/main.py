@@ -48,16 +48,16 @@ def _do_refresh(source="scheduled"):
 scheduler = BackgroundScheduler()
 scheduler.add_job(_do_refresh, "cron", hour=REFRESH_HOUR, minute=REFRESH_MINUTE, id="daily_refresh")
 
-# 每日 06:30 财报季自动触发分析（在 06:00 数据刷新后）
+# 每日 06:30 财报发布提醒（不自动分析，CEO 拍板后手动触发）
 AUTO_TRIGGER_HOUR, AUTO_TRIGGER_MINUTE = 6, 30
 def _auto_trigger_scheduled():
     try:
-        res = automation.auto_trigger_earnings()
+        res = automation.check_earnings_notify()
         if res:
-            print(f"[自动触发] 财报季触发 {len(res)} 个分析: {[r.get('ticker') for r in res]}")
+            print(f"[财报提醒] {len(res)} 家公司财报已发布，已通知CEO: {[r.get('ticker') for r in res]}")
     except Exception as e:
-        print(f"[自动触发] 失败: {e}")
-scheduler.add_job(_auto_trigger_scheduled, "cron", hour=AUTO_TRIGGER_HOUR, minute=AUTO_TRIGGER_MINUTE, id="auto_earnings")
+        print(f"[财报提醒] 失败: {e}")
+scheduler.add_job(_auto_trigger_scheduled, "cron", hour=AUTO_TRIGGER_HOUR, minute=AUTO_TRIGGER_MINUTE, id="earnings_notify")
 
 @app.on_event("startup")
 def _startup():
@@ -511,18 +511,18 @@ def industry_contexts():
                 JOIN companies c ON c.id=ic.company_id ORDER BY c.id""")
 
 
-# ══════════ 财报季自动触发 ══════════
+# ══════════ 财报发布提醒 ══════════
 @app.get("/api/auto-trigger/preview")
 def auto_trigger_preview():
-    """预览：当前到期未触发的财报催化剂（不实际触发）。"""
-    return automation.auto_trigger_earnings(dry_run=True)
+    """预览：当前到期未提醒的财报催化剂。"""
+    return automation.check_earnings_notify(dry_run=True)
 
 
 @app.post("/api/auto-trigger")
 def auto_trigger():
-    """手动触发：扫描到期财报催化剂并自动发起财务趋势分析。"""
-    res = automation.auto_trigger_earnings()
-    return {"status": "ok", "triggered": len(res), "results": res}
+    """手动检查：扫描到期财报催化剂并发送"财报已发布"提醒（不自动分析）。"""
+    res = automation.check_earnings_notify()
+    return {"status": "ok", "notified": len(res), "results": res}
 
 
 # ══════════ 周报 ══════════
