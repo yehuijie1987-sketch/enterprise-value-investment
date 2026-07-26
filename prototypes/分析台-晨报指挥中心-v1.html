@@ -1626,12 +1626,17 @@ function renderBriefingNews(bc){
   if(!box) return;
   if(!bc){ box.innerHTML=''; return; }
   const impactColor={'利好':'var(--down)','利空':'var(--risk)','中性':'var(--dim)'};
-  const newsCard=(n,title)=>'<div style="border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin-bottom:9px;background:var(--panel-solid)">'+
+  const newsCard=(n,title)=>{
+    const unverified=n._unverified||n.date==='待核实';
+    const dateLine=(n.date||n.source)?'<div style="font-size:10.5px;color:var(--faint);margin-top:6px;font-family:var(--mono)">'+(n.date?('📅 '+n.date+(unverified?' <span style="color:#ffc107">⚠待核实</span>':'')):'')+(n.source?(' · 来源：'+n.source):'')+'</div>':'';
+    return '<div style="border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin-bottom:9px;background:var(--panel-solid)">'+
     '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-weight:700;font-size:13px">'+title+'</span>'+
     '<span style="font-size:11px;color:'+(impactColor[n.impact]||'var(--dim)')+';font-weight:700;flex-shrink:0">'+(n.impact||'')+'</span></div>'+
     (n.headline?'<div style="font-size:12.5px;color:var(--text);margin-top:5px;font-weight:600">'+n.headline+'</div>':'')+
     (n.summary?'<div style="font-size:12px;color:var(--dim);margin-top:4px;line-height:1.6">'+n.summary+'</div>':'')+
-    (n.analysis?'<div style="font-size:11.5px;color:var(--faint);margin-top:5px">研判：'+n.analysis+'</div>':'')+'</div>';
+    (n.analysis?'<div style="font-size:11.5px;color:var(--faint);margin-top:5px">研判：'+n.analysis+'</div>':'')+
+    dateLine+'</div>';
+  };
   const cn=bc.company_news||[], inn=bc.industry_news||[];
   let html='';
   if(cn.length){
