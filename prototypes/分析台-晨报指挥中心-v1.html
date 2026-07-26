@@ -867,6 +867,10 @@ main{position:relative;z-index:5;display:grid;grid-template-columns:232px 1fr 31
     <!-- left: valuation + ratios -->
     <div class="board-col">
       <div class="panel val-card" id="valCard"></div>
+      <div class="panel" id="boardCatalystPanel">
+        <div class="panel-hd"><div class="panel-title"><span class="tick" style="background:var(--gold)"></span>关键事件 · 催化剂</div><div class="meta" id="boardCatMeta">一年内</div></div>
+        <div id="boardCatalysts" style="padding:6px 14px 10px"></div>
+      </div>
       <div class="panel">
         <div class="panel-hd"><div class="panel-title"><span class="tick"></span>关键比率速览</div><div class="meta">日级</div></div>
         <div class="ratios" id="ratios"></div>
@@ -1573,8 +1577,37 @@ function renderHeat(){
   }).join('');
   el.innerHTML=head+body;
 }
-function setBoard(k){curBoard=k;renderChips();renderVal();renderRatios();renderCharts();}
-async function initBoard(){await loadBoard();renderChips();renderVal();renderRatios();renderCharts();renderHeat();}
+async function renderBoardCatalysts(){
+  const box=document.getElementById('boardCatalysts');
+  if(!box) return;
+  try{
+    const cats=await (await fetch('/api/catalysts/'+curBoard)).json();
+    if(!cats||!cats.length){ box.innerHTML='<div style="font-size:12px;color:var(--faint);padding:8px 0">暂无催化剂事件</div>'; return; }
+    const today=new Date().toISOString().slice(0,10);
+    const upcoming=cats.filter(c=>c.date>=today);
+    const past=cats.filter(c=>c.date<today);
+    let h='';
+    if(upcoming.length){
+      h+='<div style="font-size:10px;color:var(--gold);font-weight:700;margin:4px 0 6px;letter-spacing:.5px">即将发生</div>';
+      h+=upcoming.map(c=>{
+        const dc=c.direction==='正面'?'var(--down)':c.direction==='负面'?'var(--up)':'var(--dim)';
+        const days=Math.ceil((new Date(c.date)-new Date(today))/864e5);
+        const tag=days<=7?'<span style="color:var(--risk);font-size:10px;font-weight:700"> '+days+'天后</span>':(days<=30?'<span style="color:var(--gold);font-size:10px"> '+days+'天后</span>':'');
+        return '<div style="display:flex;align-items:baseline;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.04)"><span style="font-size:11px;color:var(--dim);min-width:52px;font-family:IBM Plex Mono">'+c.date.slice(5)+'</span><span style="font-size:12px;color:var(--txt);flex:1;line-height:1.5">'+c.event+'</span><span style="font-size:10px;color:'+dc+';white-space:nowrap">'+(c.direction||'')+tag+'</span></div>';
+      }).join('');
+    }
+    if(past.length){
+      h+='<div style="font-size:10px;color:var(--faint);font-weight:700;margin:10px 0 6px;letter-spacing:.5px">已验证（近14天）</div>';
+      h+=past.map(c=>{
+        return '<div style="display:flex;align-items:baseline;gap:8px;padding:3px 0;opacity:.55"><span style="font-size:11px;color:var(--faint);min-width:52px;font-family:IBM Plex Mono">'+c.date.slice(5)+'</span><span style="font-size:12px;color:var(--faint);flex:1;line-height:1.5;text-decoration:line-through">'+c.event+'</span><span style="font-size:10px;color:var(--faint)">✓</span></div>';
+      }).join('');
+    }
+    box.innerHTML=h;
+    document.getElementById('boardCatMeta').textContent=upcoming.length+' 个即将 · '+past.length+' 个已验证';
+  }catch(e){ box.innerHTML='<div style="font-size:12px;color:var(--faint)">加载失败</div>'; }
+}
+function setBoard(k){curBoard=k;renderChips();renderVal();renderRatios();renderCharts();renderBoardCatalysts();}
+async function initBoard(){await loadBoard();renderChips();renderVal();renderRatios();renderCharts();renderHeat();renderBoardCatalysts();}
 
 
 /* ══ CATALYST DATA & RENDER ══ */
