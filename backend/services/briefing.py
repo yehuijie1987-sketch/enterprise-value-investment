@@ -84,12 +84,12 @@ def _analyze_group(group, companies):
 【被追踪公司】{tickers}
 
 【任务】
-1. 联网搜索该产业【最近 24 小时（今日 {today} 与昨日）】的产业级动态（政策/供需/价格/技术/竞争格局）。
-2. 联网搜索每家被追踪公司【最近 24 小时】的新闻/公告/财报/分析师观点。
+1. 联网搜索该产业【最近 48 小时（今日 {today}、昨日与前日）】的产业级动态（政策/供需/价格/技术/竞争格局）。
+2. 联网搜索每家被追踪公司【最近 48 小时】的新闻/公告/财报/分析师观点。
 3. 对每条消息研判：影响方向（利好/利空/中性）+ 对投资的影响 + 是否需行动。
 
 【时效与准确性纪律·必须严格遵守】
-- 只报告搜索结果中【明确发布时间在最近 24 小时内】的新闻；超过 24 小时的旧闻一律不要报告（宁可缺，绝不要旧）。
+- 只报告搜索结果中【明确发布时间在最近 48 小时内】的新闻；超过 48 小时（3 天前及更早）的旧闻一律不要报告（宁可缺，绝不要旧）。
 - 每条消息必须标注 source（来源媒体/机构名称）和 date（发布日期，格式 YYYY-MM-DD）。
 - 严禁用你的训练记忆编造新闻、数据或日期；无法从搜索结果确认发布时间的，date 填"待核实"。
 - 某公司/产业近 24 小时无重要动态，直接省略，不要用旧闻或泛泛表述凑数。
@@ -102,25 +102,26 @@ def _analyze_group(group, companies):
     {{"ticker": "代码", "name": "公司名", "headline": "消息标题", "summary": "消息摘要(1-2句)", "impact": "利好/利空/中性", "analysis": "影响研判", "source": "来源", "date": "YYYY-MM-DD"}}
   ]
 }}
-只输出近 24 小时有实质内容的消息。"""
+只输出近 48 小时有实质内容的消息。"""
     try:
         return llm_client.chat_json(prompt, tier="fast", web_search=True, temperature=0.4, timeout=300)
     except Exception as e:
         return {"industry_news": None, "company_news": [], "_error": str(e)[:60]}
 
 
-def _filter_fresh(news, max_age_hours=36):
-    """时效过滤：丢弃发布日期超过时效窗口的旧闻（宁缺勿旧）；date 缺失/待核实的保留并标注。"""
+def _filter_fresh(news, max_age_days=2):
+    """时效过滤：丢弃发布日期超过 max_age_days 个自然日的旧闻（宁缺勿旧）；date 缺失/待核实的保留并标注。
+    max_age_days=2 ≈ 48 小时（保留今日往前 2 个自然日）。"""
     from datetime import datetime, timedelta
-    cutoff = datetime.now() - timedelta(hours=max_age_hours)
+    cutoff_day = (datetime.now() - timedelta(days=max_age_days)).date()
     fresh = []
     for n in news:
         if not isinstance(n, dict):
             continue
         d = str(n.get("date", "")).strip()
         try:
-            nd = datetime.strptime(d[:10], "%Y-%m-%d")
-            if nd >= cutoff:
+            nd = datetime.strptime(d[:10], "%Y-%m-%d").date()
+            if nd >= cutoff_day:
                 fresh.append(n)
         except Exception:
             n["date"] = d or "待核实"
