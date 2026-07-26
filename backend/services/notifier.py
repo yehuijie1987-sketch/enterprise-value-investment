@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """通知服务：macOS 系统通知（osascript）。
 
-在关键事件主动推送：分析完成、财报季触发、证伪条件预警。
+在关键事件主动推送：分析完成、财报发布提醒、证伪条件预警。
 通知失败不影响主流程（静默忽略）。
 """
 import subprocess
@@ -34,10 +34,15 @@ def notify_analysis_done(ticker, task_type, rating=None):
     notify(msg, subtitle="点击查看看板", title="✅ 分析完成")
 
 
+def notify_earnings_released(ticker, name):
+    """财报已发布提醒（不自动分析，CEO 拍板后手动触发）。"""
+    notify(f"{name}（{ticker}）财报已发布，请决定是否发起分析",
+           subtitle="财报已发布 · 待您决策", title="📊 财报提醒")
+
+
 def notify_earnings_triggered(ticker, name):
-    """财报季自动触发通知。"""
-    notify(f"{name}（{ticker}）财报到期，已自动发起财报趋势分析",
-           subtitle="财报季自动触发", title="📊 自动分析")
+    """兼容旧调用。"""
+    notify_earnings_released(ticker, name)
 
 
 def notify_alert(ticker, condition):
