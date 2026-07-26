@@ -34,6 +34,15 @@ echo "→ 初始化数据库 + 导入核心跟踪公司…"
 .venv/bin/python scripts/init_companies.py
 echo "✓ 数据库就绪"
 
+# 5. 导入研究数据种子（产业地图/报告中心/退出纪律/催化剂等）
+if [ -f "data/seed.json" ]; then
+  echo "→ 导入研究数据种子（产业追踪/报告中心/退出纪律…）…"
+  .venv/bin/python scripts/seed_data.py import
+  echo "✓ 研究数据就绪"
+else
+  echo "⚠ 未找到 data/seed.json，跳过研究数据导入"
+fi
+
 # 5. 检查 .env
 echo ""
 if [ ! -f ".env" ]; then
