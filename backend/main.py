@@ -253,6 +253,16 @@ def fact(ticker: str):
     return rows[0]
 
 
+@app.get("/api/catalysts/{ticker}")
+def company_catalysts(ticker: str):
+    """按公司取一年内全部催化剂（过去14天已验证 + 未来365天即将发生），看板用。"""
+    rows = q("""SELECT c.date, c.event, c.direction, c.triggered_job FROM catalysts c
+                JOIN companies co ON co.id=c.company_id
+                WHERE co.ticker=? AND c.date>=date('now','-14 days') AND c.date<=date('now','+365 days')
+                ORDER BY c.date""", (ticker,))
+    return rows
+
+
 @app.get("/api/prices/{ticker}")
 def prices(ticker: str, days: int = 260):
     """价格历史（升序），供画股价曲线。"""

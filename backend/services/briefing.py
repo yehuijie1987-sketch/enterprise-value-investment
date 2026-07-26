@@ -39,7 +39,8 @@ def gather_facts():
     alerts = [dict(r) for r in conn.execute("""SELECT co.ticker,co.name,th.condition,th.indicator,th.threshold,th.status
         FROM theses th JOIN companies co ON co.id=th.company_id WHERE th.status IN ('near','triggered')""")]
     catalysts = [dict(r) for r in conn.execute("""SELECT c.date,co.ticker,c.event,c.direction FROM catalysts c
-        LEFT JOIN companies co ON co.id=c.company_id WHERE c.date>=date('now') ORDER BY c.date LIMIT 12""")]
+        LEFT JOIN companies co ON co.id=c.company_id WHERE c.date>=date('now') AND c.date<=date('now','+14 days')
+        ORDER BY c.date LIMIT 12""")]
     recent = [dict(r) for r in conn.execute(
         "SELECT ticker,task_type,status,finished_at FROM analysis_jobs WHERE status='done' ORDER BY finished_at DESC LIMIT 5")]
     nc = conn.execute("SELECT COUNT(*) FROM companies").fetchone()[0]
