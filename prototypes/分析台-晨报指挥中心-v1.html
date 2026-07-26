@@ -1597,11 +1597,11 @@ const CATALYSTS=[
   note:'<span class="num">NT$280亿</span> 创历史新高 · <span class="num">+32% YoY</span>',res:'验证 AI 算力需求主线'},
 ];
 const IMP={key:['🔴 关键','st-key'],high:['🟠 重要','st-high'],mid:['⚪ 常规','st-mid']};
-async function renderBriefing(){
+async function renderBriefing(skipLatest){
   const card=document.getElementById('ceoCard');
   if(!card) return;
   let b=window.__INJECTED_BRIEFING__;
-  try{ const r=await fetch('/api/briefing/latest'); if(r.ok){ const lb=await r.json(); if(lb) b=lb; } }catch(e){}
+  if(!skipLatest){ try{ const r=await fetch('/api/briefing/latest'); if(r.ok){ const lb=await r.json(); if(lb) b=lb; } }catch(e){} }
   const bc=(b&&b.content)?b.content:b;
   if(!bc){ card.innerHTML='<div class="label">CEO 摘要</div><h2>尚未生成晨报</h2><div class="summary">点右上「↻ 更新晨报」生成今日晨报（联网采集被追踪企业与产业动态，约 2-3 分钟）。</div>'; renderBriefingNews(null); return; }
   const priorities=(bc.priorities||[]).map(p=>'<div style="font-size:12.5px;color:var(--dim);line-height:1.7;padding:2px 0">• '+p+'</div>').join('');
@@ -1686,7 +1686,7 @@ async function viewBriefing(id){
   try{
     const b=await (await fetch('/api/briefing/'+id)).json();
     window.__INJECTED_BRIEFING__=b;
-    renderBriefing();
+    renderBriefing(true);
     showToast('已加载历史晨报');
   }catch(e){ showToast('加载失败'); }
 }
